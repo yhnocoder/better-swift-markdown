@@ -159,7 +159,9 @@ struct BlockRows {
     _ t: PreparedText, x: CGFloat, width: RowWidth, breaks: LineBreaks = .fitting, overflow: Overflow = .allow
   ) -> TextBlock {
     var d = t.display.laid(in: width.outer)
-    if overflow == .fit, let limit = width.lineLimit { d = d.fittingDisplayFormulas(in: limit) }
+    if overflow == .fit, let limit = width.lineLimit {
+      d = d.fittingDisplayFormulas { limit - t.setting.indent(ofLineWithFormulaAt: $0) }
+    }
     let extent = width.extent
     let style = t.style
     let strut = FontBook.font(style.families, size: style.size, weight: style.weight, italic: style.italic)
@@ -357,8 +359,9 @@ struct BlockRows {
     let (pv, ph) = t.cellPadding
     let line = Cover.tableLine
     let spacing = 2 * ph + line
-    let (cells, content) = t.laid(in: width.outer)
-    let available = t.dependsOnWidth ? width.outer : width.lineLimit
+    let available = width.lineLimit
+    let (laidCells, content) = t.laid(in: available)
+    let cells = available == nil ? t.cells : laidCells
     let columns = TableColumns(
       longestLines: content.longestLines.map { Double($0) }, longestWords: content.longestWords.map { Double($0) },
       narrowestContent: Double(t.narrowestContent), cellSpacing: Double(spacing), border: Double(line),

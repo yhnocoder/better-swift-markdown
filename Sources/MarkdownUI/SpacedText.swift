@@ -12,7 +12,8 @@ struct SpacedText {
     let first: Unicode.Scalar
     var isSpace: Bool { first == " " || first == "\u{A0}" || first == "\u{3000}" }
     var isNewline: Bool { CharacterSet.newlines.contains(first) }
-    var isTrimmedAtLineEnd: Bool { isNewline || first == " " || first == "\t" || first == "\u{3000}" }
+    var isTab: Bool { first == "\t" }
+    var isTrimmedAtLineEnd: Bool { isNewline || first == " " || isTab || first == "\u{3000}" }
     var isAtom: Bool { first == "\u{FFFC}" }
   }
 

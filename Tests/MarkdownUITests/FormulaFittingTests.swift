@@ -9,11 +9,13 @@ import Testing
 struct FormulaFittingTests {
   private static let long = "a + b + c + d + e + f + g + h = i + j + k + l + m + n + o + p + q + r"
 
-  private func formulas(_ source: String, width: CGFloat, _ overflow: Overflow) -> [CGRect] {
+  private func formulas(_ source: String, width: CGFloat, _ overflow: Overflow, theme: MarkdownTheme = testTheme)
+    -> [CGRect]
+  {
     _ = testFonts
     let document = MarkdownDocument(source)
     var preparer = BlockPreparer(
-      typography: testTheme.typography, resources: MathResources(math: engines), info: nil, source: source)
+      typography: theme.typography, resources: MathResources(math: engines), info: nil, source: source)
     let rows = BlockRows(preparer.top(document.blocks[0]), width: .limited(width), overflow: overflow)
     return PlacedRows(rows, at: 0).items.compactMap { if case .math = $0 { $0.bounds } else { nil } }
   }
@@ -34,6 +36,20 @@ struct FormulaFittingTests {
       #expect(found.count == 2)
       #expect(found[0].minX >= 0 && found[0].maxX < found[1].minX, "\(width)")
       #expect(abs(found[1].maxX - width) < 0.01)
+    }
+  }
+
+  @Test(arguments: [(0.0, 2.0), (3, 0), (2, 1)])
+  func aFormulaInAnIndentedParagraphFitsBesideTheIndent(_ first: Double, _ hanging: Double) throws {
+    var theme = testTheme
+    theme.typography.paragraphs.body.firstLineIndentEms = first
+    theme.typography.paragraphs.body.hangingIndentEms = hanging
+    let em = CGFloat(theme.metrics.bodySize)
+    for (source, indent) in [("前文 $$\(Self.long)$$ 后文", hanging), ("$$\(Self.long)$$ 后文", first)] {
+      for width in stride(from: 160 as CGFloat, through: 400, by: 20) {
+        let formula = try #require(formulas(source, width: width, .fit, theme: theme).first)
+        #expect(formula.minX >= CGFloat(indent) * em - 0.01 && formula.maxX <= width + 0.01, "\(width)")
+      }
     }
   }
 

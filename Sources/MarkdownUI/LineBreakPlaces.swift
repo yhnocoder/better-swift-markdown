@@ -74,7 +74,10 @@ struct LineBreakPlaces {
     return widths.atLineEnd[last] + (text.cutsAfter[last] ?? 0)
   }
 
-  func gaps(in visible: Range<Int>) -> [Int] { visible.dropLast().filter { text.hasGap(after: $0) } }
+  func gaps(in visible: Range<Int>) -> [Int] {
+    let afterLastTab = visible.last { text.characters[$0].isTab }.map { $0 + 1 } ?? visible.lowerBound
+    return (afterLastTab..<visible.upperBound).dropLast().filter { text.hasGap(after: $0) }
+  }
 
   func lines(in section: Section, firstLine: Int, width: @escaping (Int) -> CGFloat) -> [(end: Int, isHyphenated: Bool)]
   {
@@ -172,5 +175,15 @@ private struct CharacterWidths {
     for (i, glyph) in glyphs.enumerated() {
       beforeNext[glyph.character] += (glyphs[safe: i + 1]?.x ?? end) - glyph.x
     }
+    for (i, character) in text.characters.enumerated() where character.isTab {
+      let widestTab = Self.widthAtLineStart(character, in: text)
+      beforeNext[i] = widestTab
+      atLineEnd[i] = widestTab
+    }
+  }
+
+  private static func widthAtLineStart(_ character: SpacedText.Character, in text: SpacedText) -> CGFloat {
+    let line = CTLineCreateWithAttributedString(text.original.attributedSubstring(from: character.range))
+    return CGFloat(CTLineGetTypographicBounds(line, nil, nil, nil))
   }
 }

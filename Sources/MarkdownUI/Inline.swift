@@ -21,6 +21,7 @@ struct InlineStyle {
   var shift = 0
   /// letter-spacing, points
   var kern: CGFloat = 0
+  var paragraphTracking: CGFloat?
   /// the font's ligatures kept (a code block's), else off
   var ligatures = false
 }
@@ -155,26 +156,28 @@ struct DisplayText {
   var links: [(NSRange, String)] = []
   var refs: [(NSRange, String, String?)] = []
   var dependsOnWidth = false
-  var widestDisplayFormula: CGFloat = 0
+  var holdsDisplayFormula = false
 
   func laid(in width: CGFloat?) -> DisplayText {
     guard dependsOnWidth else { return self }
-    var out = replacing(Attr.widthDependentAtom) { (p: WidthDependentAtom) in p.atom(in: width) }
+    var out = replacing(Attr.widthDependentAtom) { (p: WidthDependentAtom, _) in p.atom(in: width) }
     out.dependsOnWidth = false
     return out
   }
 
-  func fittingDisplayFormulas(in width: CGFloat) -> DisplayText {
-    guard widestDisplayFormula > width else { return self }
-    return replacing(Attr.displayFormula) { (formula: SizedFormula) in formula.atom(in: width) }
+  func fittingDisplayFormulas(widthAt: (_ location: Int) -> CGFloat) -> DisplayText {
+    guard holdsDisplayFormula else { return self }
+    return replacing(Attr.displayFormula) { (formula: SizedFormula, location) in formula.atom(in: widthAt(location)) }
   }
 
-  private func replacing<Source>(_ key: NSAttributedString.Key, with atom: (Source) -> AtomBox) -> DisplayText {
+  private func replacing<Source>(_ key: NSAttributedString.Key, with atom: (Source, _ location: Int) -> AtomBox)
+    -> DisplayText
+  {
     var out = self
     let s = NSMutableAttributedString(attributedString: string)
     string.enumerateAttribute(key, in: NSRange(location: 0, length: string.length)) { value, range, _ in
       guard let source = value as? Source else { return }
-      let atom = atom(source)
+      let atom = atom(source, range.location)
       s.removeAttribute(key, range: range)
       s.addAttributes(
         [NSAttributedString.Key(kCTRunDelegateAttributeName as String): InlineBuilder.delegate(atom), Attr.atom: atom],
@@ -556,7 +559,8 @@ struct InlineBuilder {
     if let c = s.underline { a[Attr.underline] = c }
     if s.stroke > 0 { a[Attr.strokeToFontSize] = s.stroke }
     if let b = s.box { a[Attr.box] = b }
-    if s.kern != 0 { a[NSAttributedString.Key(kCTKernAttributeName as String)] = s.kern }
+    let kern = s.paragraphTracking ?? s.kern
+    if kern != 0 { a[NSAttributedString.Key(kCTKernAttributeName as String)] = kern }
     if s.shift != 0 {
       // drawn with a flipped text matrix: a positive offset goes down there, so a superscript's is negative
       a[NSAttributedString.Key(kCTBaselineOffsetAttributeName as String)] = -CGFloat(s.shift) * s.size * 0.45
@@ -626,7 +630,7 @@ struct InlineBuilder {
           size: size)
         a = formula.atom()
         attrs[Attr.displayFormula] = formula
-        out.widestDisplayFormula = max(out.widestDisplayFormula, a.width)
+        out.holdsDisplayFormula = true
       }
       attrs[NSAttributedString.Key(kCTRunDelegateAttributeName as String)] = Self.delegate(a)
       attrs[Attr.atom] = a
@@ -678,6 +682,7 @@ struct InlineBuilder {
 
   private func captionStyle(in style: InlineStyle) -> InlineStyle {
     var s = style
+    s.paragraphTracking = nil
     s.size = style.size * CGFloat(typography.metrics.captionSize)
     s.color = Ink(.ink2)
     s.weight = 400
@@ -698,6 +703,7 @@ struct InlineBuilder {
   private func failedImageBox(_ img: MDImage, _ style: InlineStyle) -> FigureBox {
     let size: CGFloat = 11.5
     var s = style
+    s.paragraphTracking = nil
     s.families = typography.fonts.body
     s.size = size
     s.weight = 400

@@ -99,6 +99,8 @@ struct LineSetting {
 
   func indent(ofLine line: Int) -> CGFloat { line == 0 ? firstLineIndent : hangingIndent }
 
+  func indent(ofLineWithFormulaAt location: Int) -> CGFloat { indent(ofLine: location == 0 ? 0 : 1) }
+
   func alignment(ofLastLine isLast: Bool) -> ParagraphStyle.Alignment {
     guard isLast else { return alignment }
     return lastLineAlignment ?? (alignment == .justified ? .left : alignment)

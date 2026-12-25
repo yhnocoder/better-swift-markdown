@@ -111,10 +111,6 @@ struct PreparedTable {
 
   static let narrowestColumnSetByHand: Double = 25
 
-  var dependsOnWidth: Bool {
-    if case .dependOnTableWidth = contentWidths { true } else { false }
-  }
-
   func laid(in width: CGFloat?) -> (cells: [[PreparedText]], contentWidths: ColumnContentWidths) {
     switch contentWidths {
     case .known(let widths): return (cells, widths)
@@ -239,21 +235,60 @@ struct BlockGaps {
     }
   }
 
-  private func givenGap(after p: MDBlock, before b: MDBlock, in context: TextContext) -> CGFloat? {
-    guard let givenSpaces else { return nil }
-    let after = givenSpaces.space(p, in: context).after
-    let before = givenSpaces.space(b, in: context).before
-    guard after != nil || before != nil else { return nil }
-    return max(after ?? margins(p).bottom, before ?? margins(b).top)
+  struct Edges {
+    fileprivate let spacing: Spacing
+    fileprivate let margins: (top: CGFloat, bottom: CGFloat)
+    fileprivate let fontSize: CGFloat
+    fileprivate let given: (after: CGFloat?, before: CGFloat?)
+    fileprivate let givenToOuterItems: (after: CGFloat?, before: CGFloat?)?
+  }
+
+  func edges(_ b: MDBlock, in context: TextContext = .body) -> Edges {
+    let own = givenSpaces?.space(b, in: context)
+    var givenToOuterItems: (after: CGFloat?, before: CGFloat?)?
+    if case .list(let list) = b.kind {
+      givenToOuterItems = givenSpacesBetweenItems(
+        after: list.items.last?.children.last, before: list.items.first?.children.first)
+    }
+    return Edges(
+      spacing: spacing(b), margins: margins(b), fontSize: fontSize(b), given: (own?.after, own?.before),
+      givenToOuterItems: givenToOuterItems)
+  }
+
+  private func givenGap(after p: Edges, before b: Edges) -> CGFloat? {
+    if let above = p.givenToOuterItems, let below = b.givenToOuterItems {
+      return Self.wider(above.after, below.before)
+    }
+    guard p.given.after != nil || b.given.before != nil else { return nil }
+    return max(p.given.after ?? p.margins.bottom, b.given.before ?? b.margins.top)
+  }
+
+  private static func wider(_ a: CGFloat?, _ b: CGFloat?) -> CGFloat? {
+    guard let a, let b else { return a ?? b }
+    return max(a, b)
   }
 
   func gapBetweenItems(after last: MDBlock?, before first: MDBlock?, isAfterTask: Bool) -> CGFloat {
     let ownMargin = isAfterTask ? 0 : last.map { margins($0).bottom } ?? 0
-    let after = last.flatMap { givenSpaces?.space($0, in: .list).after } ?? ownMargin
-    return max(after, first.flatMap { givenSpaces?.space($0, in: .list).before } ?? 0)
+    let given = givenSpacesBetweenItems(after: last, before: first)
+    return max(given.after ?? ownMargin, given.before ?? 0)
   }
 
-  private enum Spacing { case paragraph, spacedLikeParagraph, ownMarginsOnly }
+  func givenGapBetweenItems(after last: MDBlock?, before first: MDBlock?) -> CGFloat? {
+    let given = givenSpacesBetweenItems(after: last, before: first)
+    return Self.wider(given.after, given.before)
+  }
+
+  private func givenSpacesBetweenItems(after last: MDBlock?, before first: MDBlock?) -> (
+    after: CGFloat?, before: CGFloat?
+  ) {
+    (
+      last.flatMap { givenSpaces?.space($0, in: .list).after },
+      first.flatMap { givenSpaces?.space($0, in: .list).before }
+    )
+  }
+
+  fileprivate enum Spacing { case paragraph, spacedLikeParagraph, ownMarginsOnly }
 
   private func spacing(_ b: MDBlock) -> Spacing {
     switch b.kind {
@@ -285,11 +320,15 @@ struct BlockGaps {
   }
 
   func gap(after p: MDBlock, before b: MDBlock, in context: TextContext = .body) -> CGFloat {
-    if let given = givenGap(after: p, before: b, in: context) { return given }
-    switch (spacing(p), spacing(b)) {
+    gap(after: edges(p, in: context), before: edges(b, in: context))
+  }
+
+  func gap(after p: Edges, before b: Edges) -> CGFloat {
+    if let given = givenGap(after: p, before: b) { return given }
+    switch (p.spacing, b.spacing) {
     case (.paragraph, .spacedLikeParagraph):
-      let gapInPlaceOfTopMargin = fontSize(b) * CGFloat(m.paragraphGap)
-      return max(margins(p).bottom, gapInPlaceOfTopMargin)
+      let gapInPlaceOfTopMargin = b.fontSize * CGFloat(m.paragraphGap)
+      return max(p.margins.bottom, gapInPlaceOfTopMargin)
     case (.paragraph, .paragraph), (.spacedLikeParagraph, .paragraph):
       return max(collapsedMargins(p, b), m.em(m.paragraphGap))
     default:
@@ -298,8 +337,9 @@ struct BlockGaps {
   }
 
   func gapInListItem(after p: MDBlock, before b: MDBlock) -> CGFloat {
-    if let given = givenGap(after: p, before: b, in: .list) { return given }
-    switch (spacing(p), spacing(b)) {
+    let (p, b) = (edges(p, in: .list), edges(b, in: .list))
+    if let given = givenGap(after: p, before: b) { return given }
+    switch (p.spacing, b.spacing) {
     case (.paragraph, .paragraph), (.paragraph, .spacedLikeParagraph), (.spacedLikeParagraph, .paragraph):
       return max(collapsedMargins(p, b), m.em(m.paragraphGap))
     default:
@@ -307,7 +347,7 @@ struct BlockGaps {
     }
   }
 
-  private func collapsedMargins(_ p: MDBlock, _ b: MDBlock) -> CGFloat { max(margins(p).bottom, margins(b).top) }
+  private func collapsedMargins(_ p: Edges, _ b: Edges) -> CGFloat { max(p.margins.bottom, b.margins.top) }
 }
 
 enum ChromeListMarker {
@@ -464,7 +504,7 @@ struct BlockPreparer {
   private func tracked(_ style: InlineStyle, by paragraph: ParagraphStyle) -> InlineStyle {
     guard let ems = paragraph.trackingEms else { return style }
     var s = style
-    s.kern = CGFloat(ems) * s.size
+    s.paragraphTracking = CGFloat(ems) * s.size
     return s
   }
 
@@ -547,7 +587,11 @@ struct BlockPreparer {
         if group[0].checked != nil { marker = .task } else if case .task = marker { marker = .bullet("-") }
       }
       var items = self.items(group, marker: marker, style: style, depth: depth)
-      if i > 0, !items.isEmpty { items[0].gapBefore = CGFloat(m.listMargin) }
+      if i > 0, !items.isEmpty {
+        items[0].gapBefore =
+          gaps.givenGapBetweenItems(after: groups[i - 1].last?.children.last, before: group[0].children.first)
+          ?? CGFloat(m.listMargin)
+      }
       out.items += items
       first += group.count
     }

@@ -38,7 +38,7 @@ struct ParagraphStyleTests {
   private func rightEdge(_ line: TextBlock.Line, in text: TextBlock) -> CGFloat {
     let string = text.display.string.string as NSString
     var end = NSMaxRange(line.range)
-    while end > line.range.location, [0x20, 0x0A, 0x2028].contains(string.character(at: end - 1)) { end -= 1 }
+    while end > line.range.location, [0x09, 0x20, 0x0A, 0x2028].contains(string.character(at: end - 1)) { end -= 1 }
     let appended = line.painted.appended.reduce(0) { $0 + $1.line.width }
     return line.origin.x + line.painted.x(at: end) + appended
   }
@@ -382,6 +382,82 @@ struct ParagraphStyleTests {
     let left = try #require(layout.caretRect(MDCaret(from))).minX
     let right = try #require(layout.caretRect(MDCaret(to))).minX
     #expect(rects.count == 1 && abs(rects[0].minX - left) < 0.01 && abs(rects[0].maxX - right) < 0.01)
+  }
+
+  @Test(arguments: [ParagraphStyle.LineBreaking.lineByLine, .optimal, .balanced])
+  func aLineWithTabsStaysInTheColumn(_ breaking: ParagraphStyle.LineBreaking) throws {
+    let theme = body {
+      $0 = .publication
+      $0.lineBreaking = breaking
+    }
+    let sources = [
+      "one two three a\tb c d", "a\tb\tc d e f g h i j k l m n o p q r s t",
+      "前一行放得太满\t会让后一行太松，字距忽大忽小，因此需要\t按整段优化，先列出所有位置，再\t找出最均匀的断法。",
+      String(repeating: "one two\tthree ", count: 12),
+    ]
+    for source in sources {
+      for width in stride(from: 60 as CGFloat, through: 400, by: 4) {
+        let text = try #require(texts(layout(source, width: width, theme)).first)
+        for line in text.lines {
+          let end = rightEdge(line, in: text)
+          let shown = string(line, in: text).trimmingCharacters(in: .whitespaces)
+          let hang = shown.unicodeScalars.last.map(CJKPunctuation.hangs) == true ? CGFloat(14) : 0
+          #expect(end <= width + hang + 0.05, "\(width): \(shown)")
+        }
+      }
+    }
+  }
+
+  @Test func textAfterALinesLastTabIsStillJustified() throws {
+    let source = "a\t" + String(repeating: "窄栏两端对齐时前一行放得太满", count: 4)
+    let text = try #require(texts(layout(source, width: 200, body { $0 = .publication })).first)
+    #expect(text.lines.dropLast().allSatisfy { abs(rightEdge($0, in: text) - 200) < 0.05 })
+  }
+
+  @Test(arguments: [
+    "internationalization123", "123internationalization", "#internationalization", "internationalization_",
+    "internationalization/", "x+internationalization",
+  ])
+  func aWordWithDigitsOrSymbolsIsNotHyphenated(_ source: String) throws {
+    let text = try #require(texts(layout("see " + source, width: 75, body { $0.hyphenates = true })).first)
+    #expect(text.lines.count > 2 && text.lines.allSatisfy { $0.painted.appended.isEmpty })
+  }
+
+  @Test(arguments: [
+    "(internationalization),", "“internationalization”。", "\"internationalization\"!", "**internationalization**:",
+    "国际化internationalization国际化", "internationalization—",
+  ])
+  func punctuationAroundAWordDoesNotKeepItWhole(_ source: String) throws {
+    let text = try #require(texts(layout(source, width: 75, body { $0.hyphenates = true })).first)
+    #expect(text.lines.contains { !$0.painted.appended.isEmpty })
+  }
+
+  @Test func spaceIsGivenBetweenPlainAndTaskItemsToo() {
+    let em = CGFloat(testTheme.metrics.bodySize)
+    let gap = { (source: String, before: Double?, after: Double?) -> CGFloat in
+      let theme = self.theme {
+        $0.list.spaceBeforeEms = before
+        $0.list.spaceAfterEms = after
+      }
+      let found = self.texts(self.layout(source, width: 300, theme))
+      return found[1].frame.minY - found[0].frame.maxY
+    }
+    for source in ["- a\n- [ ] b", "- [ ] a\n- b", "- a\n- b", "- [ ] a\n- [x] b"] {
+      #expect(abs(gap(source, nil, 3) - 3 * em) < 0.01, "\(source)")
+      #expect(abs(gap(source, 2, nil) - 2 * em) < 0.01, "\(source)")
+      #expect(abs(gap(source, 2, 3) - 3 * em) < 0.01, "\(source)")
+      #expect(abs(gap(source, nil, 0)) < 0.01, "\(source)")
+    }
+    #expect(gap("- a\n- [ ] b", nil, nil) == CGFloat(testTheme.metrics.listMargin))
+  }
+
+  @Test(arguments: ["![a](a.png \"A caption for test\")", "前文 ![a](a.png \"A caption for test\") 后文"])
+  func trackingDoesNotReachCaptions(_ source: String) throws {
+    let captions = { (ems: Double?) -> [CGSize] in
+      let layout = self.layout(source, width: 240, self.body { $0.trackingEms = ems })
+      return layout.laid.items.compactMap { if case .figure(let figure, _) = $0 { figure.caption?.size } else { nil } }
+    }
+    #expect(!captions(nil).isEmpty && captions(nil) == captions(0.1) && captions(nil) == captions(0))
   }
 
   @Test func rightToLeftTextIsNotStretched() throws {

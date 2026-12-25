@@ -6,6 +6,9 @@ enum Hyphenation {
   private static var locale: CFLocale { Locale(identifier: "en_US") as CFLocale }
   private static let fewestLettersBefore = 2
   private static let fewestLettersAfter = 3
+  private static let punctuationAroundWords: Set<Unicode.Scalar> = [
+    "(", ")", "[", "]", "{", "}", "\"", "'", "«", "»", "‹", "›", ",", ".", ";", ":", "!", "?", "…", "—", "–",
+  ]
 
   static func places(in text: SpacedText) -> [Int: CGFloat] {
     guard CFStringIsHyphenationAvailableForLocale(locale) else { return [:] }
@@ -40,11 +43,14 @@ enum Hyphenation {
     var out: [Range<Int>] = []
     let isBoundary = { (i: Int) -> Bool in
       let c = text.characters[i]
-      return c.isSpace || c.isNewline || c.first.isCJKLetter || CJKPunctuation(c.first) != nil
+      return c.isTrimmedAtLineEnd || c.isSpace || c.isAtom || c.first.isCJKLetter || CJKPunctuation(c.first) != nil
     }
     for run in text.characters.indices.split(whereSeparator: isBoundary) {
       let isLetter = { (i: Int) in text.characters[i].first.properties.isAlphabetic }
-      guard let first = run.first(where: isLetter), let last = run.last(where: isLetter) else { continue }
+      let isAround = { (i: Int) in punctuationAroundWords.contains(text.characters[i].first) }
+      guard let first = run.first(where: { !isAround($0) }), let last = run.last(where: { !isAround($0) }) else {
+        continue
+      }
       let word = first..<last + 1
       let isInCode =
         text.original.attribute(
