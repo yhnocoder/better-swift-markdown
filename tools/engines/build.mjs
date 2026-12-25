@@ -12,6 +12,13 @@ const modules = process.env.ENGINES_MODULES ?? join(here, "node_modules");
 const require = createRequire(join(modules, "noop.js"));
 const { build } = require("esbuild");
 const out = join(here, "../../Sources/MarkdownUI/Assets");
+const texFont = {
+  name: "tex-font",
+  setup(build) {
+    build.onResolve({ filter: /^#default-font\/svg\/default\.js$/ }, () => ({ path: join(here, "tex-font.ts") }));
+  },
+};
+const licencePackages = { "@mathjax/mathjax-tex-font": "@mathjax/src" };
 const result = await build({
   entryPoints: [join(here, "engines.ts")],
   bundle: true,
@@ -22,6 +29,7 @@ const result = await build({
   legalComments: "none",
   metafile: true,
   nodePaths: [modules],
+  plugins: [texFont],
   logLevel: "warning",
 });
 // the packages the bundle took code from, each once, by the package.json above each input
@@ -34,9 +42,10 @@ for (const input of Object.keys(result.metafile.inputs)) {
   const dir = join(modules, name);
   if (packages.has(name) || !existsSync(join(dir, "package.json"))) continue;
   const pkg = JSON.parse(readFileSync(join(dir, "package.json"), "utf8"));
-  const file = readdirSync(dir).find((f) => /^(licen[cs]e|copying)(\.(md|txt))?$/i.test(f));
+  const licenceDir = join(modules, licencePackages[name] ?? name);
+  const file = readdirSync(licenceDir).find((f) => /^(licen[cs]e|copying)(\.(md|txt))?$/i.test(f));
   if (!file) throw new Error(`${name} has no licence file`);
-  packages.set(name, { version: pkg.version, license: pkg.license, text: readFileSync(join(dir, file), "utf8").trim() });
+  packages.set(name, { version: pkg.version, license: pkg.license, text: readFileSync(join(licenceDir, file), "utf8").trim() });
 }
 const rule = "=".repeat(80);
 const notices = [...packages.keys()].sort().map((name) => {

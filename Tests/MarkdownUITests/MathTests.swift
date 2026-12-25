@@ -49,6 +49,42 @@ struct MathTests {
     #expect(!message.isEmpty)
   }
 
+  private func picture(_ latex: String, display: Bool) throws -> MathPicture {
+    guard case .ok(let picture) = engines!.typeset(latex, display: display, preamble: "") else {
+      throw FormulaNotTypeset(latex: latex)
+    }
+    return picture
+  }
+
+  private struct FormulaNotTypeset: Error {
+    let latex: String
+  }
+
+  @Test(arguments: ["\\mathbb{R}", "\\mathfrak{g}", "\\mathscr{L}", "\\mathsf{x}", "\\mathcal{F}", "\\mathtt{x}"])
+  func everyAlphabetIsBundled(_ latex: String) throws {
+    #expect(try !picture(latex, display: false).paths.isEmpty)
+  }
+
+  @Test(arguments: [("\\big(", 1.2), ("\\Big(", 1.8), ("\\bigg(", 2.4), ("\\Bigg(", 3), ("\\binom{n}{k}", 1.2)])
+  func aSizedDelimiterIsAsTallAsTeXMakesIt(_ latex: String, _ height: Double) throws {
+    #expect(abs(try picture(latex, display: false).height - height) < 0.01)
+  }
+
+  @Test(arguments: [
+    "\\begin{multline} a + b \\\\ + c \\end{multline}", "\\begin{flalign} a &= b & c &= d \\end{flalign}",
+    "\\begin{xalignat}{2} a &= b & c &= d \\end{xalignat}",
+  ])
+  func anEnvironmentThatFillsItsLineHasAWidthOfItsOwn(_ latex: String) throws {
+    #expect(try picture(latex, display: true).width < 10)
+  }
+
+  @Test func aLineBreakIsMadeOnlyInADisplayFormula() throws {
+    let broken = "a + b \\\\ c + d"
+    let unbroken = "a + b c + d"
+    #expect(try picture(broken, display: true).height > picture(unbroken, display: true).height + 1)
+    #expect(abs(try picture(broken, display: false).height - picture(unbroken, display: false).height) < 0.01)
+  }
+
   /// MathJax has no glyphs for Chinese: it is a native text, as wide as the native font makes it, not 1em a character
   @Test func chineseInTextIsMeasuredNatively() {
     _ = testFonts
