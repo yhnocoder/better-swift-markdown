@@ -6,12 +6,15 @@ extension MarkdownLayout {
   /// Draws into ctx. ctx's user space is the layout's own (points, y growing downwards, the layout's top left at 0,0);
   /// `scale` is how many device pixels a point is there; only what meets `clip` is drawn. `image` gives the decoded
   /// picture for a slot (nil leaves it empty): nothing is decoded or read here. Safe on any thread.
+  public func draw(in ctx: CGContext, scale: CGFloat, clip: CGRect, image: (MarkdownImageSlot) -> CGImage?) {
+    draw(in: ctx, scale: scale, clip: clip, palette: theme.palette, image: image)
+  }
+
   public func draw(
-    in ctx: CGContext, scale: CGFloat, clip: CGRect, palette: MarkdownPalette? = nil,
+    in ctx: CGContext, scale: CGFloat, clip: CGRect, palette: MarkdownPalette,
     image: (MarkdownImageSlot) -> CGImage?
   ) {
-    let inks = InkColors(palette ?? theme.palette)
-    LayoutPainter(typography: theme.typography, inks: inks, mathTextFont: laid.mathTextFont)
+    LayoutPainter(typography: theme.typography, inks: InkColors(palette), mathTextFont: laid.mathTextFont)
       .paint(laid.items, in: ctx, clip: clip, image: image)
   }
 }
