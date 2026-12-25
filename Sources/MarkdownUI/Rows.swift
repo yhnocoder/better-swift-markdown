@@ -73,7 +73,10 @@ struct BlockRows {
   private(set) var covers: [Cover] = []
   private(set) var widest: CGFloat = 0
 
-  init(_ block: PreparedBlock, width: RowWidth) {
+  private let overflow: Overflow
+
+  init(_ block: PreparedBlock, width: RowWidth, overflow: Overflow = .allow) {
+    self.overflow = overflow
     add(block, x: 0, width: width)
   }
 
@@ -146,7 +149,7 @@ struct BlockRows {
   }
 
   private mutating func add(_ t: PreparedText, x: CGFloat, width: RowWidth) {
-    let block = Self.set(t, x: x, width: width)
+    let block = Self.set(t, x: x, width: width, overflow: overflow)
     if t.holdsCaret { widest = max(widest, x + block.widest) }
     add(linesOf: block)
   }
@@ -167,9 +170,10 @@ struct BlockRows {
   }
 
   private static func set(
-    _ t: PreparedText, x: CGFloat, width: RowWidth, breaks: LineBreaks = .fitting
+    _ t: PreparedText, x: CGFloat, width: RowWidth, breaks: LineBreaks = .fitting, overflow: Overflow = .allow
   ) -> TextBlock {
-    let d = t.display.laid(in: width.outer)
+    var d = t.display.laid(in: width.outer)
+    if overflow == .fit, let limit = width.lineLimit { d = d.fittingDisplayFormulas(in: limit) }
     let extent = width.extent
     let limit = t.display.dependsOnWidth ? width.outer : width.lineLimit
     let style = t.style
@@ -347,16 +351,25 @@ struct BlockRows {
 
   private mutating func add(_ math: PreparedMath, x: CGFloat, width: RowWidth) {
     switch math {
-    case .formula(let pic, let tag, let size, let color, let baseline, let height):
-      let w = CGFloat(pic.width) * size
+    case .formula(let sized, let hasLetters, let color, let padding):
+      let size = sized.size
+      var formula = sized.formula
+      var rightEdge = CGFloat.infinity
+      if overflow == .fit, let limit = width.lineLimit {
+        let ems = Double(limit / size)
+        formula = formula.fitted(inEms: ems)
+        rightEdge = CGFloat(formula.widthLeftByTag(of: ems)) * size
+      }
+      let line = KaTeXDisplayLine(formula.picture, size: size, hasLetters: hasLetters)
+      let baseline = padding + line.above
+      let w = CGFloat(formula.picture.width) * size
+      let left = max(0, min((width.extent - w) / 2, rightEdge - w))
       var row = Row(
-        height: height,
+        height: baseline + line.below + padding,
         content: [
-          .item(
-            .math(
-              pic, size: size, origin: CGPoint(x: x + max(0, (width.extent - w) / 2), y: baseline), color: color))
+          .item(.math(formula.picture, size: size, origin: CGPoint(x: x + left, y: baseline), color: color))
         ])
-      if let tag {
+      if let tag = formula.tag {
         row.content.append(
           .item(
             .math(
@@ -396,12 +409,14 @@ struct BlockRows {
     let kind = Cover.Kind.table(
       x: x, width: total, columnLines: columnLines, radius: t.radius, drawableWidth: max(width.extent, total))
     cover(kind) {
+      let overflow = $0.overflow
       for (r, row) in cells.enumerated() {
         var cx = x + line
         var height: CGFloat = 0
         var texts: [TextBlock] = []
         for (c, cell) in row.enumerated() {
-          let block = Self.set(cell, x: cx + ph, width: .limited(widths[c])).moved(by: pv)
+          let block = Self.set(cell, x: cx + ph, width: .limited(widths[c]), overflow: overflow)
+            .moved(by: pv)
           texts.append(block)
           height = max(height, block.frame.height + 2 * pv)
           cx += widths[c] + spacing

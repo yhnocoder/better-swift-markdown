@@ -43,6 +43,7 @@ enum Attr {
   static let strike = NSAttributedString.Key("md.strike")
   static let highlight = NSAttributedString.Key("md.highlight")
   static let atom = NSAttributedString.Key("md.atom")
+  static let displayFormula = NSAttributedString.Key("md.displayFormula")
   static let widthDependentAtom = NSAttributedString.Key("md.widthDependentAtom")
   static let link = NSAttributedString.Key("md.link")
   static let underline = NSAttributedString.Key("md.underline")
@@ -154,22 +155,32 @@ struct DisplayText {
   var links: [(NSRange, String)] = []
   var refs: [(NSRange, String, String?)] = []
   var dependsOnWidth = false
+  var widestDisplayFormula: CGFloat = 0
 
   func laid(in width: CGFloat?) -> DisplayText {
     guard dependsOnWidth else { return self }
+    var out = replacing(Attr.widthDependentAtom) { (p: WidthDependentAtom) in p.atom(in: width) }
+    out.dependsOnWidth = false
+    return out
+  }
+
+  func fittingDisplayFormulas(in width: CGFloat) -> DisplayText {
+    guard widestDisplayFormula > width else { return self }
+    return replacing(Attr.displayFormula) { (formula: SizedFormula) in formula.atom(in: width) }
+  }
+
+  private func replacing<Source>(_ key: NSAttributedString.Key, with atom: (Source) -> AtomBox) -> DisplayText {
     var out = self
     let s = NSMutableAttributedString(attributedString: string)
-    string.enumerateAttribute(Attr.widthDependentAtom, in: NSRange(location: 0, length: string.length)) {
-      value, range, _ in
-      guard let p = value as? WidthDependentAtom else { return }
-      let atom = p.atom(in: width)
-      s.removeAttribute(Attr.widthDependentAtom, range: range)
+    string.enumerateAttribute(key, in: NSRange(location: 0, length: string.length)) { value, range, _ in
+      guard let source = value as? Source else { return }
+      let atom = atom(source)
+      s.removeAttribute(key, range: range)
       s.addAttributes(
         [NSAttributedString.Key(kCTRunDelegateAttributeName as String): InlineBuilder.delegate(atom), Attr.atom: atom],
         range: range)
     }
     out.string = s
-    out.dependsOnWidth = false
     return out
   }
 }
@@ -600,19 +611,23 @@ struct InlineBuilder {
     let size = style.size * 1.08
     let (body, tag) = MathTag.split(latex)
     if let tex = resources.math,
-      case .ok(var pic) = tex.typeset(body, display: display, preamble: resources.mathPreamble)
+      case .ok(let pic) = tex.typeset(body, display: display, preamble: resources.mathPreamble)
     {
-      if display, let tag, case .ok(let t) = tex.typeset(tag, display: false, preamble: resources.mathPreamble) {
-        pic = MathTag.attach(t, to: pic)
-      }
-      // a display formula in a line is a block with 4 px margins above and below (markdown.css .md-dmath)
-      let margin: CGFloat = display ? 4 : 0
-      let a = AtomBox(
-        .math(pic, size: size), width: CGFloat(pic.width) * size, ascent: CGFloat(pic.baseline) * size + margin,
-        descent: CGFloat(pic.height - pic.baseline) * size + margin)
-      // $$…$$ inside a line is a display formula centred on a line of its own (markdown.css .md-dmath)
-      a.center = display
       var attrs = attributes(style)
+      var a = AtomBox(math: pic, size: size)
+      if display {
+        var tagPicture: MathPicture?
+        if let tag, case .ok(let t) = tex.typeset(tag, display: false, preamble: resources.mathPreamble) {
+          tagPicture = t
+        }
+        let formula = SizedFormula(
+          formula: DisplayFormula(
+            latex: body, typesetter: tex, preamble: resources.mathPreamble, picture: pic, tag: tagPicture),
+          size: size)
+        a = formula.atom()
+        attrs[Attr.displayFormula] = formula
+        out.widestDisplayFormula = max(out.widestDisplayFormula, a.width)
+      }
       attrs[NSAttributedString.Key(kCTRunDelegateAttributeName as String)] = Self.delegate(a)
       attrs[Attr.atom] = a
       if display, out.string.length > 0, !out.string.string.hasSuffix("\u{2028}") {

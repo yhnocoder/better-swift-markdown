@@ -36,6 +36,7 @@ public final class JSEngines: MathTypesetter, DiagramRenderer, @unchecked Sendab
     let latex: String
     let display: Bool
     let preamble: String
+    let lineWidthEms: Double?
   }
 
   /// script: engines.js (MarkdownAssets.engines() runs the package's own); engines: how many may run at once
@@ -85,11 +86,11 @@ public final class JSEngines: MathTypesetter, DiagramRenderer, @unchecked Sendab
     }
   }
 
-  public func typeset(_ latex: String, display: Bool, preamble: String) -> MathResult {
-    results.get(MathKey(latex: latex, display: display, preamble: preamble)) {
+  public func typeset(_ latex: String, display: Bool, preamble: String, lineWidthEms: Double?) -> MathResult {
+    results.get(MathKey(latex: latex, display: display, preamble: preamble, lineWidthEms: lineWidthEms)) {
       let e = take()
       defer { give(e) }
-      return e.tex(latex, display: display, preamble: preamble)
+      return e.tex(latex, display: display, preamble: preamble, lineWidthEms: lineWidthEms)
     }
   }
 
@@ -183,9 +184,10 @@ private final class Engine {
     return r.toString()
   }
 
-  func tex(_ latex: String, display: Bool, preamble: String) -> MathResult {
+  func tex(_ latex: String, display: Bool, preamble: String, lineWidthEms: Double?) -> MathResult {
+    let arguments: [Any] = [latex, display, preamble, lineWidthEms ?? NSNull()]
     guard let engines = context.objectForKeyedSubscript("engines"),
-      let r = engines.invokeMethod("tex", withArguments: [latex, display, preamble]).toDictionary()
+      let r = engines.invokeMethod("tex", withArguments: arguments).toDictionary()
     else { return .error(message: "formula engine not loaded", at: nil, fix: nil) }
     if let e = r["error"] as? String { return .error(message: e, at: nil, fix: nil) }
     guard let svg = r["svg"] as? String,

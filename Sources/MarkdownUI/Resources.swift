@@ -82,7 +82,13 @@ public enum MarkdownRefHit: Sendable, Equatable {
 /// Typesets formulas (MathJax in JavaScriptCore)
 public protocol MathTypesetter: Sendable {
   /// The formula's size and paths, from the cache or converted now
-  func typeset(_ latex: String, display: Bool, preamble: String) -> MathResult
+  func typeset(_ latex: String, display: Bool, preamble: String, lineWidthEms: Double?) -> MathResult
+}
+
+extension MathTypesetter {
+  public func typeset(_ latex: String, display: Bool, preamble: String) -> MathResult {
+    typeset(latex, display: display, preamble: preamble, lineWidthEms: nil)
+  }
 }
 
 public enum MathResult: Sendable, Hashable {

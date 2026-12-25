@@ -90,7 +90,7 @@ struct PreparedDiagram {
 }
 
 enum PreparedMath {
-  case formula(MathPicture, tag: MathPicture?, size: CGFloat, color: Ink, baseline: CGFloat, height: CGFloat)
+  case formula(SizedFormula, hasLetters: Bool, color: Ink, padding: CGFloat)
   case source(PreparedText, padding: CGFloat)
 }
 
@@ -646,15 +646,18 @@ struct BlockPreparer {
           align: .center, holdsCaret: false),
         padding: padding)
     }
-    let line = KaTeXDisplayLine(formula.picture, size: size, hasLetters: MathTag.hasLetter(body))
     var tagPicture: MathPicture?
     if let tag, case .ok(let t) = typesetter.typeset(tag, display: false, preamble: resources.mathPreamble) {
       tagPicture = t
     }
+    let sized = SizedFormula(
+      formula: DisplayFormula(
+        latex: body, typesetter: typesetter, preamble: resources.mathPreamble, picture: formula.picture,
+        tag: tagPicture),
+      size: size)
     return .formula(
-      formula.picture, tag: tagPicture, size: size,
-      color: formula.isOutdated ? style.color.alpha(Self.outdatedFormulaOpacity) : style.color,
-      baseline: padding + line.above, height: padding + line.above + line.below + padding)
+      sized, hasLetters: MathTag.hasLetter(body),
+      color: formula.isOutdated ? style.color.alpha(Self.outdatedFormulaOpacity) : style.color, padding: padding)
   }
 
   private func formula(_ body: String, _ typesetter: MathTypesetter, openAt start: Int?) -> (

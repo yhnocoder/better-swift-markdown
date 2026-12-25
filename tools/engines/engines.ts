@@ -87,6 +87,8 @@ const packages = [
 ];
 
 const narrowestContainer = 0.1;
+const emPx = 16;
+const exPx = 8;
 
 type InputFilter = { math: { display: boolean }; data: { root: MmlNode } };
 
@@ -100,10 +102,12 @@ function ignoreInlineLineBreaks({ math, data }: InputFilter) {
 }
 
 type Doc = ReturnType<typeof mathjax.document>;
+type Overflow = "overflow" | "linebreak";
 const docs = new Map<string, Doc>();
 /** a document per preamble: its \newcommand and \def lines are read once into it */
-function docFor(preamble: string): Doc {
-  let d = docs.get(preamble);
+function docFor(preamble: string, displayOverflow: Overflow = "overflow"): Doc {
+  const key = displayOverflow + preamble;
+  let d = docs.get(key);
   if (d) return d;
   const tex = new TeX({
     packages,
@@ -115,7 +119,7 @@ function docFor(preamble: string): Doc {
     },
   });
   tex.postFilters.add(ignoreInlineLineBreaks);
-  const svg = new SVG({ fontCache: "none", linebreaks: { inline: false } });
+  const svg = new SVG({ fontCache: "none", displayOverflow, linebreaks: { inline: false } });
   d = mathjax.document("", { InputJax: tex, OutputJax: svg });
   if (preamble.trim()) {
     try {
@@ -125,16 +129,25 @@ function docFor(preamble: string): Doc {
     }
   }
   if (docs.size > 8) docs.clear();
-  docs.set(preamble, d);
+  docs.set(key, d);
   return d;
+}
+
+function svgOf(src: string, display: boolean, doc: Doc, containerWidth: number): string {
+  return adaptor.innerHTML(doc.convert(src, { display, em: emPx, ex: exPx, containerWidth }));
 }
 
 (globalThis as Record<string, unknown>).engines = {
   /** TeX → the SVG MathJax makes, or { error } */
-  tex(src: string, display: boolean, preamble: string): { svg?: string; error?: string } {
+  tex(src: string, display: boolean, preamble: string, lineWidthEm: number | null): { svg?: string; error?: string } {
     try {
-      const node = docFor(preamble).convert(src, { display, em: 16, ex: 8, containerWidth: narrowestContainer });
-      return { svg: adaptor.innerHTML(node) };
+      if (lineWidthEm === null) return { svg: svgOf(src, display, docFor(preamble), narrowestContainer) };
+      const broken = docFor(preamble, "linebreak");
+      const xHeightEm = (broken.outputJax as InstanceType<typeof SVG>).font.params.x_height;
+      const container = (lineWidthEm * exPx) / xHeightEm;
+      const svg = svgOf(src, display, broken, container);
+      const fillsItsLine = !/^<svg[^>]* viewBox=/.test(svg);
+      return { svg: fillsItsLine ? svgOf(src, display, docFor(preamble), container) : svg };
     } catch (e) {
       return { error: String((e as Error).message ?? e) };
     }
