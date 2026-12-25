@@ -43,7 +43,7 @@ public final class MarkdownLayout: @unchecked Sendable {
 }
 
 struct PreparedDocument {
-  private let blocks: [(gapBefore: CGFloat, block: PreparedBlock)]
+  private let blocks: [(gapBefore: CGFloat, block: BlockLeaves)]
   private let mathTextFont: [String]?
 
   init(
@@ -52,7 +52,7 @@ struct PreparedDocument {
   ) {
     var preparer = BlockPreparer(
       typography: typography, resources: resources, info: info, source: document.source, head: head)
-    var blocks: [(gapBefore: CGFloat, block: PreparedBlock)] = []
+    var blocks: [(gapBefore: CGFloat, block: BlockLeaves)] = []
     var prev: MDBlock?
     for b in document.blocks {
       blocks.append((prev.map { preparer.gaps.gap(after: $0, before: b) } ?? 0, preparer.top(b)))

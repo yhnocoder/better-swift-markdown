@@ -418,11 +418,11 @@ struct BlockPreparer {
     gaps = BlockGaps(typography, resources)
   }
 
-  mutating func top(_ b: MDBlock) -> PreparedBlock {
+  mutating func top(_ b: MDBlock) -> BlockLeaves {
     let body = InlineStyle(
       families: typography.fonts.body, size: m.em(1), weight: m.bodyWeight, color: Ink(.ink),
       kern: CGFloat(m.tracking))
-    return block(b, style: body)
+    return BlockLeaves(content(b, style: body))
   }
 
   private mutating func stack(_ blocks: [MDBlock], style: InlineStyle) -> PreparedStack {

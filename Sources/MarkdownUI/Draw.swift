@@ -375,11 +375,9 @@ extension MarkdownLayout {
         case .image(let s) where s.frame.contains(point): bestD = -1
         case .text(let t):
           for l in t.lines {
-            let d = point.y < l.top ? l.top - point.y : point.y > l.top + l.height ? point.y - l.top - l.height : 0
-            let dx =
-              point.x < t.frame.minX ? t.frame.minX - point.x : point.x > t.frame.maxX ? point.x - t.frame.maxX : 0
-            if d * 1000 + dx < bestD {
-              bestD = d * 1000 + dx
+            let d = t.distance(from: point, toLine: l)
+            if d < bestD {
+              bestD = d
               best = (t, l)
             }
           }
