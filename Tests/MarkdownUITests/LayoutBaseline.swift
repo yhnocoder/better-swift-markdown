@@ -388,8 +388,8 @@ enum BaselineLook: String, CaseIterable {
       colors: colors, code: code, marks: marks, diagrams: diagrams,
       fonts: .init(
         body: serif, mono: ["JetBrains Mono", "PingFang SC"],
-        headings: self == .full ? [["Shantell Sans", "PingFang SC"], serif] : [serif],
-        hand: ["Shantell Sans", "PingFang SC"]),
+        headings: self == .full ? [["Shantell Sans Light", "PingFang SC"], serif] : [serif],
+        hand: ["Shantell Sans Light", "PingFang SC"]),
       metrics: metrics)
     theme.typography.italicComments = self == .full
     theme.typography.keywordWeight = self == .full ? 600 : nil

@@ -88,6 +88,14 @@ import UniformTypeIdentifiers
       differ == 0, "\(name): \(differ) bytes differ, by \(most) at most, in \(rows.count) rows: \(rows.prefix(8))")
   }
 
+  @Test(arguments: BaselineLook.allCases) func looksUseTheFontsOfTheTests(_ look: BaselineLook) {
+    _ = testFonts
+    let fonts = look.theme.typography.fonts
+    for families in [fonts.body, fonts.mono, fonts.hand] + fonts.headings {
+      #expect(FontBook.installed(families[0]), "\(families[0]) is not registered")
+    }
+  }
+
   @Test(arguments: BaselineDocument.all) func layouts(_ d: BaselineDocument) throws {
     _ = testFonts
     let math = try #require(engines)
