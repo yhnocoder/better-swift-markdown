@@ -17,6 +17,7 @@ public final class BlockLayout: @unchecked Sendable {
   final class Piece {
     /// the block as laid out (its ranges as they were then; `shift` moves them to the document's)
     let block: MDBlock
+    let edges: BlockGaps.Edges
     let laid: LaidItems
     let height: CGFloat
     /// the counters it started from, and what it added to them
@@ -25,11 +26,13 @@ public final class BlockLayout: @unchecked Sendable {
     /// the constructs the caret opened when it was laid out (MarkdownEditing.openings), in its own ranges
     let opened: [Range<Int>]
     init(
-      block: MDBlock, laid: LaidItems, height: CGFloat, start: BlockCounters, added: BlockCounters,
+      block: MDBlock, edges: BlockGaps.Edges, laid: LaidItems, height: CGFloat, start: BlockCounters,
+      added: BlockCounters,
       opened: [Range<Int>] = []
     ) {
       self.opened = opened
       self.block = block
+      self.edges = edges
       self.laid = laid
       self.height = height
       self.start = start
@@ -125,8 +128,8 @@ public final class BlockLayout: @unchecked Sendable {
   /// How wide its widest line is laid out at `width`: nil unwrapped (max-content), 1 its least width (min-content); the
   /// markers the caret shows count
   public func widestLine(at width: CGFloat?) -> CGFloat {
-    MarkdownLayout.make(document, width: width, theme: theme, layout: info, resources: resources, head: head)
-      .widestLine
+    PreparedDocument(document, typography: theme.typography, info: info, resources: resources, head: head)
+      .stacked(in: width.map { .limited($0) } ?? .natural(filling: nil)).laid.widestLine
   }
 
   private init(copying o: BlockLayout, resources: MarkdownResources) {
@@ -354,7 +357,7 @@ public final class BlockLayout: @unchecked Sendable {
     var preparer = BlockPreparer(
       typography: theme.typography, resources: resources, info: info, source: document.source,
       head: opened.isEmpty ? nil : head, memo: memo, counters: counters)
-    let placed = PlacedRows(BlockRows(preparer.top(b), width: width), at: 0)
+    let placed = PlacedRows(BlockRows(preparer.top(b), width: .limited(width)), at: 0)
     let laid = LaidItems(
       items: placed.items, images: placed.images, mathTextFont: (resources.math as? JSEngines)?.textFont)
     let end = preparer.counters
@@ -363,7 +366,9 @@ public final class BlockLayout: @unchecked Sendable {
     for (src, n) in end.images where n != counters.images[src, default: 0] {
       added.images[src] = n - counters.images[src, default: 0]
     }
-    return Piece(block: b, laid: laid, height: placed.bottom, start: counters, added: added, opened: opened)
+    return Piece(
+      block: b, edges: preparer.gaps.edges(b), laid: laid, height: placed.bottom, start: counters, added: added,
+      opened: opened)
   }
 
   private static func adding(_ c: BlockCounters, _ d: BlockCounters) -> BlockCounters {
@@ -387,7 +392,7 @@ public final class BlockLayout: @unchecked Sendable {
         tops.append(y)
         continue
       }
-      if let q = prev { y += gaps.gap(after: q.block, before: p.block) }
+      if let q = prev { y += gaps.gap(after: q.edges, before: p.edges) }
       tops.append(y)
       y += p.height
       prev = p

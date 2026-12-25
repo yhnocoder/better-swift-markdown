@@ -25,35 +25,60 @@ public final class MarkdownLayout: @unchecked Sendable {
   /// (BlockLayout adds them block by block) differ by far less than the allowance and round the same
   static func roundedUp(_ y: CGFloat) -> CGFloat { ceil(y * 100 - 1e-6) / 100 }
 
-  /// Lays the document out `width` points wide (nil: as wide as its widest paragraph line or code line, max-content;
-  /// tables, formulas, diagrams and images do not widen it); `head`: the caret, whose constructs show their markers
+  /// Lays the document out `width` points wide (nil: as wide as its widest line, code line or table, max-content;
+  /// formula blocks, diagrams and images with a percentage width do not widen it); `head`: the caret, whose constructs
+  /// show their markers
   public static func make(
     _ document: MarkdownDocument, width: CGFloat?, theme: MarkdownTheme, layout: MDLayoutInfo?,
     resources: MarkdownResources, head: Int? = nil
   ) -> MarkdownLayout {
+    let prepared = PreparedDocument(
+      document, typography: theme.typography, info: layout, resources: resources, head: head)
+    let outerWidth = width ?? ceil(prepared.naturalWidth)
+    let stacked = prepared.stacked(in: width.map { .limited($0) } ?? .natural(filling: outerWidth))
+    return MarkdownLayout(
+      size: CGSize(width: outerWidth, height: Self.roundedUp(stacked.height)), blockFrames: stacked.frames,
+      laid: stacked.laid, theme: theme)
+  }
+}
+
+struct PreparedDocument {
+  private let blocks: [(gapBefore: CGFloat, block: PreparedBlock)]
+  private let mathTextFont: [String]?
+
+  init(
+    _ document: MarkdownDocument, typography: MarkdownTypography, info: MDLayoutInfo?, resources: MarkdownResources,
+    head: Int?
+  ) {
     var preparer = BlockPreparer(
-      typography: theme.typography, resources: resources, info: layout, source: document.source, head: head)
-    let unlimitedWidth: CGFloat = 100_000
-    let layoutWidth = width ?? unlimitedWidth
-    var laid = LaidItems(mathTextFont: (resources.math as? JSEngines)?.textFont)
-    var frames: [CGRect] = []
-    var widest: CGFloat = 0
-    var y: CGFloat = 0
+      typography: typography, resources: resources, info: info, source: document.source, head: head)
+    var blocks: [(gapBefore: CGFloat, block: PreparedBlock)] = []
     var prev: MDBlock?
     for b in document.blocks {
-      if let p = prev { y += preparer.gaps.gap(after: p, before: b) }
-      let rows = BlockRows(preparer.top(b), width: layoutWidth)
-      let placed = PlacedRows(rows, at: y)
-      laid.items += placed.items
-      laid.images += placed.images
-      frames.append(CGRect(x: 0, y: y, width: layoutWidth, height: placed.bottom - y))
-      widest = max(widest, rows.widest)
-      y = placed.bottom
+      blocks.append((prev.map { preparer.gaps.gap(after: $0, before: b) } ?? 0, preparer.top(b)))
       prev = b
     }
-    return MarkdownLayout(
-      size: CGSize(width: width ?? ceil(widest), height: Self.roundedUp(y)), blockFrames: frames, laid: laid,
-      theme: theme)
+    self.blocks = blocks
+    mathTextFont = (resources.math as? JSEngines)?.textFont
+  }
+
+  var naturalWidth: CGFloat {
+    blocks.reduce(0) { max($0, BlockRows($1.block, width: .natural(filling: nil)).widest) }
+  }
+
+  func stacked(in width: RowWidth) -> (laid: LaidItems, frames: [CGRect], height: CGFloat) {
+    var laid = LaidItems(mathTextFont: mathTextFont)
+    var frames: [CGRect] = []
+    var y: CGFloat = 0
+    for (gapBefore, block) in blocks {
+      y += gapBefore
+      let placed = PlacedRows(BlockRows(block, width: width), at: y)
+      laid.items += placed.items
+      laid.images += placed.images
+      frames.append(CGRect(x: 0, y: y, width: width.extent, height: placed.bottom - y))
+      y = placed.bottom
+    }
+    return (laid, frames, y)
   }
 }
 
@@ -116,7 +141,8 @@ enum Item {
 
   var bounds: CGRect {
     switch self {
-    case .text(let t): t.frame
+    case .text(let t):
+      CGRect(origin: t.frame.origin, size: CGSize(width: t.frame.width + t.hang, height: t.frame.height))
     case .fill(let r, _, _), .stroke(let r, _, _, _), .checkbox(let r, _, _), .header(let r, _, _), .clip(let r, _): r
     case .line(let a, let b, _, let w):
       CGRect(x: min(a.x, b.x), y: min(a.y, b.y), width: abs(a.x - b.x), height: abs(a.y - b.y)).insetBy(dx: -w, dy: -w)
@@ -155,13 +181,15 @@ final class TextBlock {
   var caret = false
   /// its widest line's width, trailing spaces left out (what it would take without wrapping, max-content)
   let widest: CGFloat
+  let hang: CGFloat
   /// the unwrapped code block it is a line of, which scrolls its lines across on their own (nil: anything else)
   var scroller: CodeScroller?
-  init(display: DisplayText, lines: [Line], frame: CGRect, widest: CGFloat = 0) {
+  init(display: DisplayText, lines: [Line], frame: CGRect, widest: CGFloat = 0, hang: CGFloat = 0) {
     self.display = display
     self.lines = lines
     self.frame = frame
     self.widest = widest
+    self.hang = hang
   }
 }
 

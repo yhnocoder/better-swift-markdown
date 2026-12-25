@@ -5,6 +5,31 @@ import Foundation
 import MarkdownCore
 import TypesetCore
 
+enum RowWidth {
+  case limited(CGFloat)
+  case natural(filling: CGFloat?)
+
+  var lineLimit: CGFloat? {
+    if case .limited(let width) = self { width } else { nil }
+  }
+
+  var outer: CGFloat? {
+    switch self {
+    case .limited(let width): width
+    case .natural(let outer): outer
+    }
+  }
+
+  var extent: CGFloat { outer ?? 0 }
+
+  func inset(by inset: CGFloat) -> RowWidth {
+    switch self {
+    case .limited(let width): .limited(width - inset)
+    case .natural(let outer): .natural(filling: outer.map { max(0, $0 - inset) })
+    }
+  }
+}
+
 struct Row {
   enum Content {
     case line(TextBlock, TextBlock.Line)
@@ -42,18 +67,21 @@ struct BlockRows {
   private(set) var covers: [Cover] = []
   private(set) var widest: CGFloat = 0
 
-  init(_ block: PreparedBlock, width: CGFloat) {
+  private let overflow: Overflow
+
+  init(_ block: PreparedBlock, width: RowWidth, overflow: Overflow = .allow) {
+    self.overflow = overflow
     add(block, x: 0, width: width)
   }
 
-  private mutating func add(_ b: PreparedBlock, x: CGFloat, width: CGFloat) {
+  private mutating func add(_ b: PreparedBlock, x: CGFloat, width: RowWidth) {
     let first = rows.count
     switch b.content {
     case .text(let t):
       add(t, x: x, width: width)
     case .quote(let children, let bar, let padding):
       cover(.quote(x: x, width: bar)) {
-        $0.add(children, x: x + padding + bar, width: width - (padding + bar))
+        $0.add(children, x: x + padding + bar, width: width.inset(by: padding + bar))
       }
     case .list(let list):
       add(list, x: x, width: width)
@@ -72,9 +100,9 @@ struct BlockRows {
     case .math(let math):
       add(math, x: x, width: width)
     case .openMath(let tex, let math, let padding):
-      cover(Cover.openMathFrame(x: x, width: width)) {
+      cover(Cover.openMathFrame(x: x, width: width.extent)) {
         let first = $0.rows.count
-        $0.add(tex, x: x + padding, width: width - 2 * padding)
+        $0.add(tex, x: x + padding, width: width.inset(by: 2 * padding))
         $0.rows[first].above += padding
         $0.add(math, x: x, width: width)
       }
@@ -84,7 +112,7 @@ struct BlockRows {
       rows.append(
         Row(
           height: 1,
-          content: [.item(.fill(CGRect(x: x, y: 0, width: width, height: 1), radius: 0, Ink(.hair)))]))
+          content: [.item(.fill(CGRect(x: x, y: 0, width: width.extent, height: 1), radius: 0, Ink(.hair)))]))
     case .nothing:
       break
     }
@@ -95,7 +123,7 @@ struct BlockRows {
     if rows.count == first { rows.append(Row()) }
   }
 
-  private mutating func add(_ stack: PreparedStack, x: CGFloat, width: CGFloat) {
+  private mutating func add(_ stack: PreparedStack, x: CGFloat, width: RowWidth) {
     for (gapBefore, b) in stack.blocks {
       let first = rows.count
       add(b, x: x, width: width)
@@ -114,8 +142,8 @@ struct BlockRows {
     covers[at].insetBelow = rows[rows.count - 1].below
   }
 
-  private mutating func add(_ t: PreparedText, x: CGFloat, width: CGFloat) {
-    let block = Self.set(t, x: x, width: width)
+  private mutating func add(_ t: PreparedText, x: CGFloat, width: RowWidth) {
+    let block = Self.set(t, x: x, width: width, overflow: overflow)
     if t.holdsCaret { widest = max(widest, x + block.widest) }
     add(linesOf: block)
   }
@@ -127,77 +155,64 @@ struct BlockRows {
     }
   }
 
-  private static func wordEnd(_ s: NSString, from start: Int, _ n: Int) -> Int {
-    let t = CFStringTokenizerCreate(
-      nil, s, CFRange(location: start, length: n - start), kCFStringTokenizerUnitLineBreak, nil)
-    guard CFStringTokenizerAdvanceToNextToken(t) != [] else { return n }
-    let r = CFStringTokenizerGetCurrentTokenRange(t)
-    return r.location + r.length
-  }
-
   private static func set(
-    _ t: PreparedText, x: CGFloat, width: CGFloat, wrap: Bool = true,
-    lineLengths: [Int]? = nil
+    _ t: PreparedText, x: CGFloat, width: RowWidth, breaks: LineBreaks = .fitting, overflow: Overflow = .allow
   ) -> TextBlock {
-    let d = t.display.laid(in: width)
+    var d = t.display.laid(in: width.outer)
+    if overflow == .fit, let limit = width.lineLimit {
+      d = d.fittingDisplayFormulas { limit - t.setting.indent(ofLineWithFormulaAt: $0) }
+    }
+    let extent = width.extent
     let style = t.style
     let strut = FontBook.font(style.families, size: style.size, weight: style.weight, italic: style.italic)
     let lh = t.lineHeightRatio * style.size
     let strutAbove = FontBook.baseline(strut, lineHeight: lh)
-    var lines: [TextBlock.Line] = []
-    var top: CGFloat = 0
-    let attr = d.string
-    let n = attr.length
-    var widest: CGFloat = 0
-    if n == 0 {
+    if d.string.length == 0 {
       let line = PaintedLine("", font: nil, ink: style.color)
-      lines.append(.init(painted: line, origin: CGPoint(x: x, y: strutAbove), top: 0, height: lh, range: NSRange()))
-      let block = TextBlock(display: d, lines: lines, frame: CGRect(x: x, y: 0, width: width, height: lh))
+      let lines = [
+        TextBlock.Line(painted: line, origin: CGPoint(x: x, y: strutAbove), top: 0, height: lh, range: NSRange())
+      ]
+      let block = TextBlock(display: d, lines: lines, frame: CGRect(x: x, y: 0, width: extent, height: lh))
       block.caret = t.holdsCaret
       return block
     }
-    let ts = CTTypesetterCreateWithAttributedString(attr)
-    let isMinContent = wrap && width <= 1
-    var start = 0
-    while start < n {
-      var len = wrap ? CTTypesetterSuggestLineBreak(ts, start, Double(width)) : n - start
-      if let lineLengths {
-        len = lines.count < lineLengths.count ? lineLengths[lines.count] : n - start
-      } else if !wrap {
-        let nl = (attr.string as NSString).rangeOfCharacter(
-          from: .newlines, range: NSRange(location: start, length: n - start)
-        ).location
-        if nl != NSNotFound { len = nl - start + 1 }
-      }
-      if isMinContent { len = max(len, wordEnd(attr.string as NSString, from: start, n) - start) }
-      len = max(1, len)
-      let line = CTTypesetterCreateLine(ts, CFRange(location: start, length: len))
-      let painted = PaintedLine(line)
+    var setting = t.setting
+    if width.lineLimit == nil { setting.hangsPunctuation = false }
+    let setter = LineSetter(
+      string: d.string, setting: setting, fontSize: style.size,
+      limit: t.display.dependsOnWidth ? width.outer : width.lineLimit, breaks: breaks)
+    var lines: [TextBlock.Line] = []
+    var top: CGFloat = 0
+    var widest: CGFloat = 0
+    var hang: CGFloat = 0
+    for line in setter.lines() {
       var above = strutAbove
       var below = lh - strutAbove
-      var align = t.align
-      for a in painted.atoms {
+      var alignment = line.alignment
+      for a in line.painted.atoms {
         above = max(above, a.box.ascent)
         below = max(below, a.box.descent)
-        if a.box.center { align = .center }
+        if a.box.center { alignment = .center }
       }
-      let lw = CGFloat(CTLineGetTypographicBounds(line, nil, nil, nil) - CTLineGetTrailingWhitespaceWidth(line))
-      widest = max(widest, lw)
-      let lx =
-        switch align {
-        case .left: x
-        case .center: x + max(0, (width - lw) / 2)
-        case .right: x + max(0, width - lw)
+      widest = max(widest, line.indent + line.width)
+      let room = max(0, extent - line.indent - line.width)
+      let left =
+        switch alignment {
+        case .left, .justified: x + line.indent
+        case .center: x + line.indent + room / 2
+        case .right: x + line.indent + room
         }
+      hang = max(hang, left + line.width + line.hang - (x + extent))
       lines.append(
         .init(
-          painted: painted, origin: CGPoint(x: lx, y: top + above), top: top, height: above + below,
-          range: NSRange(location: start, length: len)))
+          painted: line.painted, origin: CGPoint(x: left, y: top + above), top: top, height: above + below,
+          range: line.range))
       top += above + below
-      start += len
     }
+    let frameWidth = if case .newlinesOnly = breaks { widest } else { extent }
     let block = TextBlock(
-      display: d, lines: lines, frame: CGRect(x: x, y: 0, width: wrap ? width : widest, height: top), widest: widest)
+      display: d, lines: lines, frame: CGRect(x: x, y: 0, width: frameWidth, height: top), widest: widest,
+      hang: setting.hangsPunctuation ? hang : 0)
     block.caret = t.holdsCaret
     return block
   }
@@ -232,12 +247,12 @@ struct BlockRows {
     return out
   }
 
-  private mutating func add(_ list: PreparedList, x: CGFloat, width: CGFloat) {
+  private mutating func add(_ list: PreparedList, x: CGFloat, width: RowWidth) {
     for item in list.items {
       let first = rows.count
       let cx = x + item.textInset
       cover(.listMarker(Self.marker(item.marker, at: cx))) {
-        $0.add(item.children, x: cx, width: width - item.textInset)
+        $0.add(item.children, x: cx, width: width.inset(by: item.textInset))
         $0.ensureRow(since: first)
         let height = $0.rows[first...].reduce(0) { $0 + $1.above + $1.height + $1.below }
         $0.rows[$0.rows.count - 1].below += max(0, item.minimumHeight - height)
@@ -253,7 +268,7 @@ struct BlockRows {
     case .bullet(let r, let kind):
       return .bullet(r.offsetBy(dx: cx, dy: 0), kind, Ink(.ink3))
     case .number(let t):
-      let b = set(t, x: 0, width: 0, wrap: false)
+      let b = set(t, x: 0, width: .natural(filling: nil), breaks: .newlinesOnly)
       let w = b.lines.first?.painted.width ?? 0
       let lines = b.lines.map {
         TextBlock.Line(
@@ -266,22 +281,24 @@ struct BlockRows {
     }
   }
 
-  private mutating func add(_ code: PreparedCode, x: CGFloat, width: CGFloat) {
+  private mutating func add(_ code: PreparedCode, x: CGFloat, width: RowWidth) {
     let (pv, ph) = code.padding
     let kind = Cover.Kind.panel(
-      x: x, width: width, radius: code.radius, padding: ph, scrollerBodyStart: code.wraps ? nil : code.bodyStart)
+      x: x, width: width.extent, radius: code.radius, padding: ph, scrollerBodyStart: code.wraps ? nil : code.bodyStart)
     cover(kind) {
       let first = $0.rows.count
       for line in code.lines {
-        var lineLengths: [Int]?
+        let textWidth = width.inset(by: 2 * ph)
+        var breaks = LineBreaks.newlinesOnly
         if code.wraps {
           var units = line.characterUTF16Lengths[...]
-          lineLengths = CodeLines.cuts(line.characterAdvances, width: width - 2 * ph).map { n in
-            defer { units = units.dropFirst(n) }
-            return units.prefix(n).reduce(0, +)
-          }
+          breaks = .given(
+            CodeLines.cuts(line.characterAdvances, width: textWidth.lineLimit ?? .infinity).map { n in
+              defer { units = units.dropFirst(n) }
+              return units.prefix(n).reduce(0, +)
+            })
         }
-        let block = Self.set(line.text, x: x + ph, width: width - 2 * ph, wrap: code.wraps, lineLengths: lineLengths)
+        let block = Self.set(line.text, x: x + ph, width: textWidth, breaks: breaks)
         $0.widest = max($0.widest, x + 2 * ph + block.widest)
         $0.add(linesOf: block)
       }
@@ -290,34 +307,43 @@ struct BlockRows {
     }
   }
 
-  private mutating func add(_ d: PreparedDiagram, x: CGFloat, width: CGFloat) {
-    guard case .ok(let w, let h, let paths, let texts) = d.result(in: width) else { return }
-    let frame = CGRect(x: x + max(0, (width - CGFloat(w)) / 2), y: 0, width: CGFloat(w), height: CGFloat(h))
+  private mutating func add(_ d: PreparedDiagram, x: CGFloat, width: RowWidth) {
+    guard case .ok(let w, let h, let paths, let texts) = d.result(in: width.outer) else { return }
+    let frame = CGRect(x: x + max(0, (width.extent - CGFloat(w)) / 2), y: 0, width: CGFloat(w), height: CGFloat(h))
     rows.append(
       Row(
         height: frame.height,
         content: [
           .item(
-            .clip(CGRect(x: x, y: 0, width: width, height: frame.height), [.diagram(paths, texts, frame)]))
+            .clip(CGRect(x: x, y: 0, width: width.extent, height: frame.height), [.diagram(paths, texts, frame)]))
         ]))
   }
 
-  private mutating func add(_ math: PreparedMath, x: CGFloat, width: CGFloat) {
+  private mutating func add(_ math: PreparedMath, x: CGFloat, width: RowWidth) {
     switch math {
-    case .formula(let pic, let tag, let size, let color, let baseline, let height):
-      let w = CGFloat(pic.width) * size
+    case .formula(let sized, let hasLetters, let color, let padding):
+      let size = sized.size
+      var formula = sized.formula
+      var rightEdge = CGFloat.infinity
+      if overflow == .fit, let limit = width.lineLimit {
+        let ems = Double(limit / size)
+        formula = formula.fitted(inEms: ems)
+        rightEdge = CGFloat(formula.widthLeftByTag(of: ems)) * size
+      }
+      let line = KaTeXDisplayLine(formula.picture, size: size, hasLetters: hasLetters)
+      let baseline = padding + line.above
+      let w = CGFloat(formula.picture.width) * size
+      let left = max(0, min((width.extent - w) / 2, rightEdge - w))
       var row = Row(
-        height: height,
+        height: baseline + line.below + padding,
         content: [
-          .item(
-            .math(
-              pic, size: size, origin: CGPoint(x: x + max(0, (width - w) / 2), y: baseline), color: color))
+          .item(.math(formula.picture, size: size, origin: CGPoint(x: x + left, y: baseline), color: color))
         ])
-      if let tag {
+      if let tag = formula.tag {
         row.content.append(
           .item(
             .math(
-              tag, size: size, origin: CGPoint(x: x + width - CGFloat(tag.width) * size, y: baseline),
+              tag, size: size, origin: CGPoint(x: x + width.extent - CGFloat(tag.width) * size, y: baseline),
               color: color)))
       }
       rows.append(row)
@@ -329,17 +355,18 @@ struct BlockRows {
     }
   }
 
-  private mutating func add(_ t: PreparedTable, x: CGFloat, width: CGFloat) {
+  private mutating func add(_ t: PreparedTable, x: CGFloat, width: RowWidth) {
     let (pv, ph) = t.cellPadding
     let line = Cover.tableLine
     let spacing = 2 * ph + line
-    let (cells, content) = t.laid(in: width)
+    let available = width.lineLimit
+    let content = t.contentWidths(in: available)
     let columns = TableColumns(
       longestLines: content.longestLines.map { Double($0) }, longestWords: content.longestWords.map { Double($0) },
       narrowestContent: Double(t.narrowestContent), cellSpacing: Double(spacing), border: Double(line),
-      availableWidth: Double(width), widthsSetByHand: t.sizesSetByHand?.cols ?? [],
+      availableWidth: Double(available ?? .infinity), widthsSetByHand: t.sizesSetByHand?.cols ?? [],
       narrowestSetByHand: PreparedTable.narrowestColumnSetByHand,
-      narrowestTable: Double(min(t.narrowestTable, width)))
+      narrowestTable: Double(min(t.narrowestTable, available ?? .infinity)))
     let widths = columns.widths.map { CGFloat($0) }
     let total = CGFloat(columns.total)
     widest = max(widest, x + total)
@@ -350,14 +377,17 @@ struct BlockRows {
       columnLines.append(right - line)
     }
     let kind = Cover.Kind.table(
-      x: x, width: total, columnLines: columnLines, radius: t.radius, drawableWidth: max(width, total))
+      x: x, width: total, columnLines: columnLines, radius: t.radius, drawableWidth: max(width.extent, total))
     cover(kind) {
-      for (r, row) in cells.enumerated() {
+      let overflow = $0.overflow
+      for (r, row) in t.cells.enumerated() {
         var cx = x + line
         var height: CGFloat = 0
         var texts: [TextBlock] = []
         for (c, cell) in row.enumerated() {
-          let block = Self.set(cell, x: cx + ph, width: widths[c]).moved(by: pv)
+          let laid = cell.laid(in: min(widths[c], available ?? .infinity), shareOf: width.outer)
+          let block = Self.set(laid, x: cx + ph, width: .limited(widths[c]), overflow: overflow)
+            .moved(by: pv)
           texts.append(block)
           height = max(height, block.frame.height + 2 * pv)
           cx += widths[c] + spacing
@@ -372,7 +402,7 @@ struct BlockRows {
         }
         $0.rows.append(
           Row(
-            above: line, height: height, below: r == cells.count - 1 ? line : 0,
+            above: line, height: height, below: r == t.cells.count - 1 ? line : 0,
             content: items.map { .item($0) }))
       }
     }
@@ -443,7 +473,7 @@ struct PlacedRows {
     let block = TextBlock(
       display: t.source.display, lines: t.lines,
       frame: CGRect(x: f.minX, y: first.top, width: f.width, height: last.top + last.height - first.top),
-      widest: t.source.widest)
+      widest: t.source.widest, hang: t.source.hang)
     block.caret = t.source.caret
     items[t.at] = .text(block)
     text = nil
@@ -511,7 +541,8 @@ extension TextBlock.Line {
 extension TextBlock {
   func moved(by dy: CGFloat) -> TextBlock {
     let t = TextBlock(
-      display: display, lines: lines.map { $0.moved(by: dy) }, frame: frame.offsetBy(dx: 0, dy: dy), widest: widest)
+      display: display, lines: lines.map { $0.moved(by: dy) }, frame: frame.offsetBy(dx: 0, dy: dy), widest: widest,
+      hang: hang)
     t.caret = caret
     return t
   }

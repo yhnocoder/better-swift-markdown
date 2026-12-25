@@ -309,11 +309,13 @@ public struct MarkdownTypography: Sendable, Hashable {
   public var metrics: MarkdownTheme.Metrics
   public var italicComments: Bool
   public var keywordWeight: Double?
+  public var paragraphs: ParagraphStyles
 
   public init(
     fonts: MarkdownTheme.Fonts, metrics: MarkdownTheme.Metrics = MarkdownTheme.Metrics(), italicComments: Bool = false,
-    keywordWeight: Double? = nil
+    keywordWeight: Double? = nil, paragraphs: ParagraphStyles = ParagraphStyles()
   ) {
+    self.paragraphs = paragraphs
     self.fonts = fonts
     self.metrics = metrics
     self.italicComments = italicComments

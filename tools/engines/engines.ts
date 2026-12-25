@@ -2,14 +2,43 @@
 // turns Mermaid into SVG, and the native renderer draws that SVG itself (MarkdownUI). Exposed as
 // globalThis.engines; text the SVG holds is measured by the host through globalThis.measureText(text, sizePx), so widths
 // are the native font's
-import { mathjax } from "mathjax-full/js/mathjax.js";
-import { TeX } from "mathjax-full/js/input/tex.js";
-import { SVG } from "mathjax-full/js/output/svg.js";
-import { liteAdaptor } from "mathjax-full/js/adaptors/liteAdaptor.js";
-import { RegisterHTMLHandler } from "mathjax-full/js/handlers/html.js";
-import { AllPackages } from "mathjax-full/js/input/tex/AllPackages.js";
-import { SerializedMmlVisitor } from "mathjax-full/js/core/MmlTree/SerializedMmlVisitor.js";
-import { STATE } from "mathjax-full/js/core/MathItem.js";
+import { mathjax } from "@mathjax/src/js/mathjax.js";
+import { TeX } from "@mathjax/src/js/input/tex.js";
+import { SVG } from "@mathjax/src/js/output/svg.js";
+import { liteAdaptor } from "@mathjax/src/js/adaptors/liteAdaptor.js";
+import { RegisterHTMLHandler } from "@mathjax/src/js/handlers/html.js";
+import { SerializedMmlVisitor } from "@mathjax/src/js/core/MmlTree/SerializedMmlVisitor.js";
+import type { MmlNode } from "@mathjax/src/js/core/MmlTree/MmlNode.js";
+import { STATE } from "@mathjax/src/js/core/MathItem.js";
+import "@mathjax/src/js/input/tex/base/BaseConfiguration.js";
+import "@mathjax/src/js/input/tex/action/ActionConfiguration.js";
+import "@mathjax/src/js/input/tex/ams/AmsConfiguration.js";
+import "@mathjax/src/js/input/tex/amscd/AmsCdConfiguration.js";
+import "@mathjax/src/js/input/tex/bbox/BboxConfiguration.js";
+import "@mathjax/src/js/input/tex/boldsymbol/BoldsymbolConfiguration.js";
+import "@mathjax/src/js/input/tex/braket/BraketConfiguration.js";
+import "@mathjax/src/js/input/tex/bussproofs/BussproofsConfiguration.js";
+import "@mathjax/src/js/input/tex/cancel/CancelConfiguration.js";
+import "@mathjax/src/js/input/tex/cases/CasesConfiguration.js";
+import "@mathjax/src/js/input/tex/centernot/CenternotConfiguration.js";
+import "@mathjax/src/js/input/tex/color/ColorConfiguration.js";
+import "@mathjax/src/js/input/tex/colortbl/ColortblConfiguration.js";
+import "@mathjax/src/js/input/tex/configmacros/ConfigMacrosConfiguration.js";
+import "@mathjax/src/js/input/tex/empheq/EmpheqConfiguration.js";
+import "@mathjax/src/js/input/tex/enclose/EncloseConfiguration.js";
+import "@mathjax/src/js/input/tex/extpfeil/ExtpfeilConfiguration.js";
+import "@mathjax/src/js/input/tex/gensymb/GensymbConfiguration.js";
+import "@mathjax/src/js/input/tex/html/HtmlConfiguration.js";
+import "@mathjax/src/js/input/tex/mathtools/MathtoolsConfiguration.js";
+import "@mathjax/src/js/input/tex/mhchem/MhchemConfiguration.js";
+import "@mathjax/src/js/input/tex/newcommand/NewcommandConfiguration.js";
+import "@mathjax/src/js/input/tex/noerrors/NoErrorsConfiguration.js";
+import "@mathjax/src/js/input/tex/tagformat/TagFormatConfiguration.js";
+import "@mathjax/src/js/input/tex/textcomp/TextcompConfiguration.js";
+import "@mathjax/src/js/input/tex/textmacros/TextMacrosConfiguration.js";
+import "@mathjax/src/js/input/tex/unicode/UnicodeConfiguration.js";
+import "@mathjax/src/js/input/tex/upgreek/UpgreekConfiguration.js";
+import "@mathjax/src/js/input/tex/verb/VerbConfiguration.js";
 import { render as pele } from "pele";
 
 declare const measureText: (text: string, size: number) => number;
@@ -25,13 +54,60 @@ adaptor.nodeSize = (node: unknown, em = 1) => {
 };
 // autoload and require load packages asynchronously, which a synchronous engine cannot wait for;
 // noundefined draws an unknown command in red instead of failing: KaTeX (the web's) fails, and the editor explains it
-const packages = AllPackages.filter((p: string) => p !== "autoload" && p !== "require" && p !== "noundefined");
+const packages = [
+  "base",
+  "action",
+  "ams",
+  "amscd",
+  "bbox",
+  "boldsymbol",
+  "braket",
+  "bussproofs",
+  "cancel",
+  "cases",
+  "centernot",
+  "color",
+  "colortbl",
+  "configmacros",
+  "empheq",
+  "enclose",
+  "extpfeil",
+  "gensymb",
+  "html",
+  "mathtools",
+  "mhchem",
+  "newcommand",
+  "noerrors",
+  "tagformat",
+  "textcomp",
+  "textmacros",
+  "unicode",
+  "upgreek",
+  "verb",
+];
+
+const narrowestContainer = 0.1;
+const emPx = 16;
+const exPx = 8;
+
+type InputFilter = { math: { display: boolean }; data: { root: MmlNode } };
+
+function ignoreInlineLineBreaks({ math, data }: InputFilter) {
+  if (math.display) return;
+  data.root.walkTree((node: MmlNode) => {
+    if (node.isKind("mspace") && node.attributes.get("linebreak") === "newline") {
+      node.attributes.set("linebreak", "auto");
+    }
+  });
+}
 
 type Doc = ReturnType<typeof mathjax.document>;
+type Overflow = "overflow" | "linebreak";
 const docs = new Map<string, Doc>();
 /** a document per preamble: its \newcommand and \def lines are read once into it */
-function docFor(preamble: string): Doc {
-  let d = docs.get(preamble);
+function docFor(preamble: string, displayOverflow: Overflow = "overflow"): Doc {
+  const key = displayOverflow + preamble;
+  let d = docs.get(key);
   if (d) return d;
   const tex = new TeX({
     packages,
@@ -42,7 +118,9 @@ function docFor(preamble: string): Doc {
       throw err;
     },
   });
-  d = mathjax.document("", { InputJax: tex, OutputJax: new SVG({ fontCache: "none" }) });
+  tex.postFilters.add(ignoreInlineLineBreaks);
+  const svg = new SVG({ fontCache: "none", displayOverflow, linebreaks: { inline: false } });
+  d = mathjax.document("", { InputJax: tex, OutputJax: svg });
   if (preamble.trim()) {
     try {
       d.convert(preamble, { display: false });
@@ -51,16 +129,25 @@ function docFor(preamble: string): Doc {
     }
   }
   if (docs.size > 8) docs.clear();
-  docs.set(preamble, d);
+  docs.set(key, d);
   return d;
+}
+
+function svgOf(src: string, display: boolean, doc: Doc, containerWidth: number): string {
+  return adaptor.innerHTML(doc.convert(src, { display, em: emPx, ex: exPx, containerWidth }));
 }
 
 (globalThis as Record<string, unknown>).engines = {
   /** TeX → the SVG MathJax makes, or { error } */
-  tex(src: string, display: boolean, preamble: string): { svg?: string; error?: string } {
+  tex(src: string, display: boolean, preamble: string, lineWidthEm: number | null): { svg?: string; error?: string } {
     try {
-      const node = docFor(preamble).convert(src, { display, em: 16, ex: 8, containerWidth: 100000 });
-      return { svg: adaptor.innerHTML(node) };
+      if (lineWidthEm === null) return { svg: svgOf(src, display, docFor(preamble), narrowestContainer) };
+      const broken = docFor(preamble, "linebreak");
+      const xHeightEm = (broken.outputJax as InstanceType<typeof SVG>).font.params.x_height;
+      const container = (lineWidthEm * exPx) / xHeightEm;
+      const svg = svgOf(src, display, broken, container);
+      const fillsItsLine = !/^<svg[^>]* viewBox=/.test(svg);
+      return { svg: fillsItsLine ? svgOf(src, display, docFor(preamble), container) : svg };
     } catch (e) {
       return { error: String((e as Error).message ?? e) };
     }

@@ -16,6 +16,8 @@ enum MathTag {
     return (body, star ? "\\text{\(label)}" : "\\text{(\(label))}")
   }
 
+  static let gapBeforeTag = 1.0
+
   private static let command = try! NSRegularExpression(pattern: #"\\[A-Za-z]+"#)
 
   /// Whether the formula has a Latin letter of its own, set in math italic (not one of a command's name)
@@ -28,8 +30,7 @@ enum MathTag {
 
   /// a tag drawn after an inline display formula, a quad apart (the formula's width grows by it)
   static func attach(_ tag: MathPicture, to pic: MathPicture) -> MathPicture {
-    let gap = 1.0
-    let dx = pic.width + gap
+    let dx = pic.width + gapBeforeTag
     let dy = pic.baseline - tag.baseline
     let shift = CGAffineTransform(translationX: dx, y: dy)
     var out = pic

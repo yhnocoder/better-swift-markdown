@@ -21,6 +21,7 @@ struct InlineStyle {
   var shift = 0
   /// letter-spacing, points
   var kern: CGFloat = 0
+  var paragraphTracking: CGFloat?
   /// the font's ligatures kept (a code block's), else off
   var ligatures = false
 }
@@ -43,6 +44,7 @@ enum Attr {
   static let strike = NSAttributedString.Key("md.strike")
   static let highlight = NSAttributedString.Key("md.highlight")
   static let atom = NSAttributedString.Key("md.atom")
+  static let displayFormula = NSAttributedString.Key("md.displayFormula")
   static let widthDependentAtom = NSAttributedString.Key("md.widthDependentAtom")
   static let link = NSAttributedString.Key("md.link")
   static let underline = NSAttributedString.Key("md.underline")
@@ -84,10 +86,10 @@ final class WidthDependentAtom: @unchecked Sendable {
   let content: Content
   init(_ content: Content) { self.content = content }
 
-  func atom(in width: CGFloat) -> AtomBox {
+  func atom(in width: CGFloat?, shareOf body: CGFloat?) -> AtomBox {
     switch content {
-    case .image(let i): i.atom(in: width)
-    case .annot(let a): a.atom(in: width)
+    case .image(let i): i.atom(in: width, shareOf: body)
+    case .annot(let a): a.atom(in: width, shareOf: body)
     }
   }
 }
@@ -103,11 +105,12 @@ struct WidthDependentImage {
   let margin: CGFloat
   let middleAboveBaseline: CGFloat
 
-  func atom(in width: CGFloat) -> AtomBox {
+  func atom(in width: CGFloat?, shareOf body: CGFloat?) -> AtomBox {
     let isNarrowed = image.width != nil
-    let w = min(image.width.map { CGFloat($0) * width } ?? natural.width, width)
+    let preferred = image.width.map { CGFloat($0) * (body ?? 0) } ?? natural.width
+    let w = min(preferred, width ?? preferred)
     let size = CGSize(width: w, height: w * natural.height / natural.width)
-    guard let caption else {
+    guard let caption, let width else {
       return atom(FigureBox(image: size, caption: nil, captionX: 0, captionGap: (0, 0)))
     }
     let captionWidth = isNarrowed ? width : w
@@ -132,9 +135,9 @@ struct AnnotatedText {
   let below: Bool
   let fontSize: CGFloat
 
-  func atom(in width: CGFloat) -> AtomBox {
+  func atom(in width: CGFloat?, shareOf body: CGFloat?) -> AtomBox {
     let text = BoxText(
-      words.laid(in: width).string, width: nil, lineHeight: lineHeight, strut: strut, center: false)
+      words.laid(in: width, shareOf: body).string, width: nil, lineHeight: lineHeight, strut: strut, center: false)
     let box = AnnotBox(text: text, note: note, color: color, below: below, fontSize: fontSize)
     return AtomBox(.annot(box), width: box.width, ascent: box.baseline, descent: box.height - box.baseline)
   }
@@ -154,22 +157,36 @@ struct DisplayText {
   var links: [(NSRange, String)] = []
   var refs: [(NSRange, String, String?)] = []
   var dependsOnWidth = false
+  var holdsDisplayFormula = false
 
-  func laid(in width: CGFloat) -> DisplayText {
+  func laid(in width: CGFloat?) -> DisplayText { laid(in: width, shareOf: width) }
+
+  func laid(in width: CGFloat?, shareOf body: CGFloat?) -> DisplayText {
     guard dependsOnWidth else { return self }
+    var out = replacing(Attr.widthDependentAtom) { (p: WidthDependentAtom, _) in p.atom(in: width, shareOf: body) }
+    out.dependsOnWidth = false
+    return out
+  }
+
+  func fittingDisplayFormulas(widthAt: (_ location: Int) -> CGFloat) -> DisplayText {
+    guard holdsDisplayFormula else { return self }
+    return replacing(Attr.displayFormula) { (formula: SizedFormula, location) in formula.atom(in: widthAt(location)) }
+  }
+
+  private func replacing<Source>(_ key: NSAttributedString.Key, with atom: (Source, _ location: Int) -> AtomBox)
+    -> DisplayText
+  {
     var out = self
     let s = NSMutableAttributedString(attributedString: string)
-    string.enumerateAttribute(Attr.widthDependentAtom, in: NSRange(location: 0, length: string.length)) {
-      value, range, _ in
-      guard let p = value as? WidthDependentAtom else { return }
-      let atom = p.atom(in: width)
-      s.removeAttribute(Attr.widthDependentAtom, range: range)
+    string.enumerateAttribute(key, in: NSRange(location: 0, length: string.length)) { value, range, _ in
+      guard let source = value as? Source else { return }
+      let atom = atom(source, range.location)
+      s.removeAttribute(key, range: range)
       s.addAttributes(
         [NSAttributedString.Key(kCTRunDelegateAttributeName as String): InlineBuilder.delegate(atom), Attr.atom: atom],
         range: range)
     }
     out.string = s
-    out.dependsOnWidth = false
     return out
   }
 }
@@ -545,7 +562,8 @@ struct InlineBuilder {
     if let c = s.underline { a[Attr.underline] = c }
     if s.stroke > 0 { a[Attr.strokeToFontSize] = s.stroke }
     if let b = s.box { a[Attr.box] = b }
-    if s.kern != 0 { a[NSAttributedString.Key(kCTKernAttributeName as String)] = s.kern }
+    let kern = s.paragraphTracking ?? s.kern
+    if kern != 0 { a[NSAttributedString.Key(kCTKernAttributeName as String)] = kern }
     if s.shift != 0 {
       // drawn with a flipped text matrix: a positive offset goes down there, so a superscript's is negative
       a[NSAttributedString.Key(kCTBaselineOffsetAttributeName as String)] = -CGFloat(s.shift) * s.size * 0.45
@@ -600,19 +618,23 @@ struct InlineBuilder {
     let size = style.size * 1.08
     let (body, tag) = MathTag.split(latex)
     if let tex = resources.math,
-      case .ok(var pic) = tex.typeset(body, display: display, preamble: resources.mathPreamble)
+      case .ok(let pic) = tex.typeset(body, display: display, preamble: resources.mathPreamble)
     {
-      if display, let tag, case .ok(let t) = tex.typeset(tag, display: false, preamble: resources.mathPreamble) {
-        pic = MathTag.attach(t, to: pic)
-      }
-      // a display formula in a line is a block with 4 px margins above and below (markdown.css .md-dmath)
-      let margin: CGFloat = display ? 4 : 0
-      let a = AtomBox(
-        .math(pic, size: size), width: CGFloat(pic.width) * size, ascent: CGFloat(pic.baseline) * size + margin,
-        descent: CGFloat(pic.height - pic.baseline) * size + margin)
-      // $$…$$ inside a line is a display formula centred on a line of its own (markdown.css .md-dmath)
-      a.center = display
       var attrs = attributes(style)
+      var a = AtomBox(math: pic, size: size)
+      if display {
+        var tagPicture: MathPicture?
+        if let tag, case .ok(let t) = tex.typeset(tag, display: false, preamble: resources.mathPreamble) {
+          tagPicture = t
+        }
+        let formula = SizedFormula(
+          formula: DisplayFormula(
+            latex: body, typesetter: tex, preamble: resources.mathPreamble, picture: pic, tag: tagPicture),
+          size: size)
+        a = formula.atom()
+        attrs[Attr.displayFormula] = formula
+        out.holdsDisplayFormula = true
+      }
       attrs[NSAttributedString.Key(kCTRunDelegateAttributeName as String)] = Self.delegate(a)
       attrs[Attr.atom] = a
       if display, out.string.length > 0, !out.string.string.hasSuffix("\u{2028}") {
@@ -663,6 +685,7 @@ struct InlineBuilder {
 
   private func captionStyle(in style: InlineStyle) -> InlineStyle {
     var s = style
+    s.paragraphTracking = nil
     s.size = style.size * CGFloat(typography.metrics.captionSize)
     s.color = Ink(.ink2)
     s.weight = 400
@@ -683,6 +706,7 @@ struct InlineBuilder {
   private func failedImageBox(_ img: MDImage, _ style: InlineStyle) -> FigureBox {
     let size: CGFloat = 11.5
     var s = style
+    s.paragraphTracking = nil
     s.families = typography.fonts.body
     s.size = size
     s.weight = 400
@@ -745,7 +769,7 @@ struct InlineBuilder {
       attrs[Attr.widthDependentAtom] = WidthDependentAtom(.annot(annot))
       out.dependsOnWidth = true
     } else {
-      let a = annot.atom(in: 0)
+      let a = annot.atom(in: nil, shareOf: nil)
       attrs[NSAttributedString.Key(kCTRunDelegateAttributeName as String)] = Self.delegate(a)
       attrs[Attr.atom] = a
     }
@@ -761,6 +785,10 @@ struct InlineBuilder {
       getDescent: { Unmanaged<AtomBox>.fromOpaque($0).takeUnretainedValue().descent },
       getWidth: { Unmanaged<AtomBox>.fromOpaque($0).takeUnretainedValue().width })
     return CTRunDelegateCreate(&cb, Unmanaged.passRetained(a).toOpaque())!
+  }
+
+  static func delegate(_ a: AtomBox, trailingSpace: CGFloat) -> CTRunDelegate {
+    delegate(AtomBox(.spacer, width: a.width + trailingSpace, ascent: a.ascent, descent: a.descent))
   }
 }
 

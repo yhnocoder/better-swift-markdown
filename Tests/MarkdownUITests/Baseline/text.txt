@@ -291,24 +291,24 @@ text 0,276.48,640,21.6 59.343 caret 598..608
 ## text natural plain
 widest 809.501
 size 810,254.88
-blocks 0,0,100000,21.6 0,28.35,100000,21.6 0,56.7,100000,21.6 0,85.05,100000,64.8 0,156.6,100000,21.6 0,178.2,100000,55.08 0,233.28,100000,21.6
-text 0,0,100000,21.6 809.501 caret 0..227
+blocks 0,0,810,21.6 0,28.35,810,21.6 0,56.7,810,21.6 0,85.05,810,64.8 0,156.6,810,21.6 0,178.2,810,55.08 0,233.28,810,21.6
+text 0,0,810,21.6 809.501 caret 0..227
   line 0,15 0 21.6 "Body with bold, italic, both, struck, marked, underlined, ￼code￼, ￼⌘K￼, H<sub>2</sub>O, x<sup>2</sup>, a link and example.com/…."
-text 0,28.35,100000,21.6 724.628 caret 229..309
+text 0,28.35,810,21.6 724.628 caret 229..309
   line 0,43.35 28.35 21.6 "中文混排一段，看看加粗、斜体、高亮 marked ￼code￼ 文字和“引号”（括号）怎样折行，再接一句 English words，结尾。"
-text 0,56.7,100000,21.6 500.538 caret 311..409
+text 0,56.7,810,21.6 500.538 caret 311..409
   line 0,71.7 56.7 21.6 "AVATAR To Wave fi fl ffi AVATAR To Wave 🚀 斜体 slanted 🚀 👩‍👩‍👧 表情 * escaped."
-text 0,85.05,100000,64.8 191.616 caret 411..469
+text 0,85.05,810,64.8 191.616 caret 411..469
   line 0,100.05 85.05 21.6 "first line "
   line 0,121.65 106.65 21.6 "second line after a hard break\n"
   line 0,143.25 128.25 21.6 "and a soft one"
-text 0,156.6,100000,21.6 534.377 caret 471..553
+text 0,156.6,810,21.6 534.377 caret 471..553
   line 0,171.6 156.6 21.6 "An <!-- hidden --> comment, a <span class=\"x\">tag</span> and [^1] a footnote mark."
-text 0,178.2,100000,55.08 137.698 caret 555..596
+text 0,178.2,810,55.08 137.698 caret 555..596
   line 0,191.2 178.2 18.36 "<div align=\"center\">\n"
   line 0,209.56 196.56 18.36 "an HTML block\n"
   line 0,227.92 214.92 18.36 "</div>"
-text 0,233.28,100000,21.6 59.343 caret 598..608
+text 0,233.28,810,21.6 59.343 caret 598..608
   line 0,248.28 233.28 21.6 "[^1]: note"
 ## text 1 plain
 widest 103.54

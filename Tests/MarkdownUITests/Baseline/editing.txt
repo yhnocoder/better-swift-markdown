@@ -400,7 +400,7 @@ text 0,0,332,117.607 320.306 caret 115..275
   refs 46 1 Sealed -
   line 0,15 0 21.6 "A ￼ formula, ![img](small.png \"cap\") "
     2 13.063 SourceSerif4Roman-Regular 13.5 #211f1b:1
-    1 39.672 SourceSerif4Roman-Regular 13.5 #211f1b:1 atom 39.672 12.158 2.989 false
+    1 39.76 SourceSerif4Roman-Regular 13.5 #211f1b:1 atom 39.76 12.158 2.989 false
     34 212.679 SourceSerif4Roman-Regular 13.5 #211f1b:1
   line 0,64.275 21.6 74.407 "￼ image, ￼ ref, ￼ annot, "
     1 60 SourceSerif4Roman-Regular 13.5 #211f1b:1 atom 60 38.145 31.732 false
@@ -414,7 +414,7 @@ text 0,0,332,117.607 320.306 caret 115..275
     8 47.871 SourceSerif4Roman-Regular 13.5 #211f1b:1
     13 101.3 SourceSerif4Roman-Regular 13.5 #2e5d86:1 underline #2e5d86:0.4
     6 33.615 SourceSerif4Roman-Regular 13.5 #211f1b:1
-math 13.013,15 14.58 2.721 1.039 0.834 4 #211f1b:1
+math 13.013,15 14.58 2.727 1.039 0.834 4 #211f1b:1
 image small.png 0 0,30.13,60,40 -1 false false
 figure 0,30.13,60,61.877 60,40 0 45
   caption 60,14.877
@@ -431,19 +431,19 @@ annot 234.666,21.6 40.211 49.275 42.675 false #3a72aa:1
   note 32.803,17.078
     line 0,13 32.803
       4 32.803 ShantellSansLight-Regular_Regular 14.85 #3a72aa:1
-caret 239.618,29.364,0,18.509
+caret 239.706,29.364,0,18.509
 ## head 12
 tops 0 28.35 151.502 179.194 202.794 228.394 288.434 318.93 386.93
 opened [Range(167..<177)] 119.152
 size 332,119.16
 blocks 0,0,332,119.152
-slot small.png 0 116.084,4,60,40 -1 false false
-text 0,0,332,119.152 322.348 caret 115..275
+slot small.png 0 116.172,4,60,40 -1 false false
+text 0,0,332,119.152 322.436 caret 115..275
   map 115..126x3 126..159x11 159..195x25 195..210x9 203..210x1 210..269x9 218..269x1 218..269x1 218..269x1 218..269x1 218..269x1 218..269x1 218..269x1 218..269x1 218..269x1 218..269x1 218..269x1 218..269x1 269..275x6
   link 57 13 https://www.example.com/a/very/long/path/that/folds
   line 0,38.145 0 69.877 "A ￼ formula, ￼ image, [[Sealed]] ref, "
     2 13.063 SourceSerif4Roman-Regular 13.5 #211f1b:1
-    1 39.672 SourceSerif4Roman-Regular 13.5 #211f1b:1 atom 39.672 12.158 2.989 false
+    1 39.76 SourceSerif4Roman-Regular 13.5 #211f1b:1 atom 39.76 12.158 2.989 false
     10 63.4 SourceSerif4Roman-Regular 13.5 #211f1b:1
     1 60 SourceSerif4Roman-Regular 13.5 #211f1b:1 atom 60 38.145 31.732 false
     8 50.272 SourceSerif4Roman-Regular 13.5 #211f1b:1
@@ -458,9 +458,9 @@ text 0,0,332,119.152 322.348 caret 115..275
     8 47.871 SourceSerif4Roman-Regular 13.5 #211f1b:1
     13 101.3 SourceSerif4Roman-Regular 13.5 #2e5d86:1 underline #2e5d86:0.4
     6 33.615 SourceSerif4Roman-Regular 13.5 #211f1b:1
-math 13.013,38.145 14.58 2.721 1.039 0.834 4 #211f1b:1
-image small.png 0 116.084,4,60,40 -1 false false
-figure 116.084,4,60,61.877 60,40 0 45
+math 13.013,38.145 14.58 2.727 1.039 0.834 4 #211f1b:1
+image small.png 0 116.172,4,60,40 -1 false false
+figure 116.172,4,60,61.877 60,40 0 45
   caption 60,14.877
     line 20.998,11 18.004
       3 18.004 SourceSerif4Roman-Regular 10.26 #625e56:1
@@ -471,20 +471,20 @@ annot 0,69.877 40.211 49.275 42.675 false #3a72aa:1
   note 32.803,17.078
     line 0,13 32.803
       4 32.803 ShantellSansLight-Regular_Regular 14.85 #3a72aa:1
-caret 247.806,52.509,0,18.509
+caret 247.893,52.509,0,18.509
 ## head 13
 tops 0 28.35 145.427 173.12 196.719 222.319 282.359 312.855 380.855
 opened [Range(183..<195)] 113.077
 size 332,113.08
 blocks 0,0,332,113.077
-slot small.png 0 116.084,4,60,40 -1 false false
+slot small.png 0 116.172,4,60,40 -1 false false
 text 0,0,332,113.077 330.625 caret 115..275
   map 115..126x3 126..159x11 159..177x9 177..210x27 203..210x1 210..269x9 218..269x1 218..269x1 218..269x1 218..269x1 218..269x1 218..269x1 218..269x1 218..269x1 218..269x1 218..269x1 218..269x1 218..269x1 269..275x6
   link 59 13 https://www.example.com/a/very/long/path/that/folds
   refs 22 1 Sealed -
   line 0,38.145 0 69.877 "A ￼ formula, ￼ image, ￼ "
     2 13.063 SourceSerif4Roman-Regular 13.5 #211f1b:1
-    1 39.672 SourceSerif4Roman-Regular 13.5 #211f1b:1 atom 39.672 12.158 2.989 false
+    1 39.76 SourceSerif4Roman-Regular 13.5 #211f1b:1 atom 39.76 12.158 2.989 false
     10 63.4 SourceSerif4Roman-Regular 13.5 #211f1b:1
     1 60 SourceSerif4Roman-Regular 13.5 #211f1b:1 atom 60 38.145 31.732 false
     8 50.272 SourceSerif4Roman-Regular 13.5 #211f1b:1
@@ -502,13 +502,13 @@ text 0,0,332,113.077 330.625 caret 115..275
     1 3.297 SourceSerif4Roman-Regular 13.5 #211f1b:1
   line 0,106.477 91.477 21.6 "link."
     5 30.319 SourceSerif4Roman-Regular 13.5 #211f1b:1
-math 13.013,38.145 14.58 2.721 1.039 0.834 4 #211f1b:1
-image small.png 0 116.084,4,60,40 -1 false false
-figure 116.084,4,60,61.877 60,40 0 45
+math 13.013,38.145 14.58 2.727 1.039 0.834 4 #211f1b:1
+image small.png 0 116.172,4,60,40 -1 false false
+figure 116.172,4,60,61.877 60,40 0 45
   caption 60,14.877
     line 20.998,11 18.004
       3 18.004 SourceSerif4Roman-Regular 10.26 #625e56:1
-ref 226.356,38.145 Sealed - true 95.575 13 4.82 21.619 96.575 #2e5d86:1 #2e5d86:0.34 none true false
+ref 226.443,38.145 Sealed - true 95.575 13 4.82 21.619 96.575 #2e5d86:1 #2e5d86:0.34 none true false
   seal S #a03030:1 13.219,13.219
     1 5.682 SourceSerif4Roman-SemiBold 9.72 #fdfcfa:1
   title 12 70.956 SourceSerif4Roman-Regular 13.5 #2e5d86:1
@@ -518,14 +518,14 @@ tops 0 28.35 173.102 200.794 224.394 249.994 310.035 340.53 408.53
 opened [Range(203..<210)] 140.752
 size 332,140.76
 blocks 0,0,332,140.752
-slot small.png 0 116.084,4,60,40 -1 false false
-text 0,0,332,140.752 321.981 caret 115..275
+slot small.png 0 116.172,4,60,40 -1 false false
+text 0,0,332,140.752 322.069 caret 115..275
   map 115..126x3 126..159x11 159..177x9 177..195x7 195..269x24 218..269x1 218..269x1 218..269x1 218..269x1 218..269x1 218..269x1 218..269x1 218..269x1 218..269x1 218..269x1 218..269x1 218..269x1 269..275x6
   link 53 13 https://www.example.com/a/very/long/path/that/folds
   refs 22 1 Sealed -
   line 0,38.145 0 69.877 "A ￼ formula, ￼ image, ￼ "
     2 13.063 SourceSerif4Roman-Regular 13.5 #211f1b:1
-    1 39.672 SourceSerif4Roman-Regular 13.5 #211f1b:1 atom 39.672 12.158 2.989 false
+    1 39.76 SourceSerif4Roman-Regular 13.5 #211f1b:1 atom 39.76 12.158 2.989 false
     10 63.4 SourceSerif4Roman-Regular 13.5 #211f1b:1
     1 60 SourceSerif4Roman-Regular 13.5 #211f1b:1 atom 60 38.145 31.732 false
     8 50.272 SourceSerif4Roman-Regular 13.5 #211f1b:1
@@ -543,13 +543,13 @@ text 0,0,332,140.752 321.981 caret 115..275
     1 3.297 SourceSerif4Roman-Regular 13.5 #211f1b:1
   line 0,134.152 119.152 21.6 "link."
     5 30.319 SourceSerif4Roman-Regular 13.5 #211f1b:1
-math 13.013,38.145 14.58 2.721 1.039 0.834 4 #211f1b:1
-image small.png 0 116.084,4,60,40 -1 false false
-figure 116.084,4,60,61.877 60,40 0 45
+math 13.013,38.145 14.58 2.727 1.039 0.834 4 #211f1b:1
+image small.png 0 116.172,4,60,40 -1 false false
+figure 116.172,4,60,61.877 60,40 0 45
   caption 60,14.877
     line 20.998,11 18.004
       3 18.004 SourceSerif4Roman-Regular 10.26 #625e56:1
-ref 226.356,38.145 Sealed - true 95.575 13 4.82 21.619 96.575 #2e5d86:1 #2e5d86:0.34 none true false
+ref 226.443,38.145 Sealed - true 95.575 13 4.82 21.619 96.575 #2e5d86:1 #2e5d86:0.34 none true false
   seal S #a03030:1 13.219,13.219
     1 5.682 SourceSerif4Roman-SemiBold 9.72 #fdfcfa:1
   title 12 70.956 SourceSerif4Roman-Regular 13.5 #2e5d86:1
@@ -566,14 +566,14 @@ tops 0 28.35 194.702 222.394 245.994 271.595 331.635 362.131 430.131
 opened [Range(218..<269)] 162.352
 size 332,162.36
 blocks 0,0,332,162.352
-slot small.png 0 116.084,4,60,40 -1 false false
-text 0,0,332,162.352 321.981 caret 115..275
+slot small.png 0 116.172,4,60,40 -1 false false
+text 0,0,332,162.352 322.069 caret 115..275
   map 115..126x3 126..159x11 159..177x9 177..195x7 195..210x9 203..210x1 210..275x65
   link 48 51 https://www.example.com/a/very/long/path/that/folds
   refs 22 1 Sealed -
   line 0,38.145 0 69.877 "A ￼ formula, ￼ image, ￼ "
     2 13.063 SourceSerif4Roman-Regular 13.5 #211f1b:1
-    1 39.672 SourceSerif4Roman-Regular 13.5 #211f1b:1 atom 39.672 12.158 2.989 false
+    1 39.76 SourceSerif4Roman-Regular 13.5 #211f1b:1 atom 39.76 12.158 2.989 false
     10 63.4 SourceSerif4Roman-Regular 13.5 #211f1b:1
     1 60 SourceSerif4Roman-Regular 13.5 #211f1b:1 atom 60 38.145 31.732 false
     8 50.272 SourceSerif4Roman-Regular 13.5 #211f1b:1
@@ -591,13 +591,13 @@ text 0,0,332,162.352 321.981 caret 115..275
     1 3.297 SourceSerif4Roman-Regular 13.5 #211f1b:1
   line 0,155.752 140.752 21.6 "link."
     5 30.319 SourceSerif4Roman-Regular 13.5 #211f1b:1
-math 13.013,38.145 14.58 2.721 1.039 0.834 4 #211f1b:1
-image small.png 0 116.084,4,60,40 -1 false false
-figure 116.084,4,60,61.877 60,40 0 45
+math 13.013,38.145 14.58 2.727 1.039 0.834 4 #211f1b:1
+image small.png 0 116.172,4,60,40 -1 false false
+figure 116.172,4,60,61.877 60,40 0 45
   caption 60,14.877
     line 20.998,11 18.004
       3 18.004 SourceSerif4Roman-Regular 10.26 #625e56:1
-ref 226.356,38.145 Sealed - true 95.575 13 4.82 21.619 96.575 #2e5d86:1 #2e5d86:0.34 none true false
+ref 226.443,38.145 Sealed - true 95.575 13 4.82 21.619 96.575 #2e5d86:1 #2e5d86:0.34 none true false
   seal S #a03030:1 13.219,13.219
     1 5.682 SourceSerif4Roman-SemiBold 9.72 #fdfcfa:1
   title 12 70.956 SourceSerif4Roman-Regular 13.5 #2e5d86:1
@@ -709,11 +709,11 @@ clip 0,-1,332,58.04
       1 6.7 JetBrainsMono-Regular 11 #211f1b:1 box #33331a:0.07 none 4 3
       1 3 JetBrainsMono-Regular 11 #211f1b:1 box #33331a:0.07 none 4 3 atom 3 0 0 false
       1 6.641 JetBrainsMono-Regular 10.901 #9a958b:0.75
-  text 72.798,31.52,46.202,20.52 6.441 caret 361..364
+  text 72.798,31.52,46.202,20.52 6.482 caret 361..364
     map 361..364x1
     line 72.798,45.52 31.52 20.52 "￼"
-      1 6.441 SourceSerif4Roman-Regular 12.825 #211f1b:1 atom 6.441 6.122 0.152 false
-  math 72.798,45.52 13.851 0.465 0.453 0.442 1 #211f1b:1
+      1 6.482 SourceSerif4Roman-Regular 12.825 #211f1b:1 atom 6.482 6.122 0.152 false
+  math 72.798,45.52 13.851 0.468 0.453 0.442 1 #211f1b:1
   fill 63.798,1,1,54.04 0 #33331a:0.16
   stroke 0.5,0.5,127,55.04 5.5 #33331a:0.16 1
 caret 25.291,262.694,0,14.52

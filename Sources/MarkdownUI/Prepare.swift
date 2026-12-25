@@ -27,16 +27,15 @@ struct PreparedStack {
 }
 
 struct PreparedText {
-  enum Align { case left, center, right }
   var display: DisplayText
   var style: InlineStyle
   var lineHeightRatio: CGFloat
-  var align = Align.left
+  var setting = LineSetting()
   var holdsCaret = true
 
-  func laid(in width: CGFloat) -> PreparedText {
+  func laid(in width: CGFloat?, shareOf body: CGFloat?) -> PreparedText {
     var out = self
-    out.display = display.laid(in: width)
+    out.display = display.laid(in: width, shareOf: body)
     return out
   }
 }
@@ -79,8 +78,8 @@ struct PreparedDiagram {
 
   private static let widthLimitStep = 40
 
-  func result(in width: CGFloat) -> DiagramResult {
-    guard case .ok(let w, _, _, _) = natural, CGFloat(w) > width else { return natural }
+  func result(in width: CGFloat?) -> DiagramResult {
+    guard let width, case .ok(let w, _, _, _) = natural, CGFloat(w) > width else { return natural }
     let step = Self.widthLimitStep
     let limited = renderer.diagram(
       source, fonts: fonts, maxWidth: max(step, Int(width) / step * step), cornerRadius: nodeCornerRadius)
@@ -90,7 +89,7 @@ struct PreparedDiagram {
 }
 
 enum PreparedMath {
-  case formula(MathPicture, tag: MathPicture?, size: CGFloat, color: Ink, baseline: CGFloat, height: CGFloat)
+  case formula(SizedFormula, hasLetters: Bool, color: Ink, padding: CGFloat)
   case source(PreparedText, padding: CGFloat)
 }
 
@@ -112,12 +111,12 @@ struct PreparedTable {
 
   static let narrowestColumnSetByHand: Double = 25
 
-  func laid(in width: CGFloat) -> (cells: [[PreparedText]], contentWidths: ColumnContentWidths) {
+  func contentWidths(in width: CGFloat?) -> ColumnContentWidths {
     switch contentWidths {
-    case .known(let widths): return (cells, widths)
+    case .known(let widths): return widths
     case .dependOnTableWidth:
-      let laid = cells.map { $0.map { $0.laid(in: width) } }
-      return (laid, ColumnContentWidths(laid.map { $0.map(\.display) }, columns: columns))
+      let laid = { (body: CGFloat?) in cells.map { $0.map { $0.display.laid(in: width, shareOf: body) } } }
+      return ColumnContentWidths(lines: laid(width), words: laid(nil), columns: columns)
     }
   }
 }
@@ -126,16 +125,21 @@ struct ColumnContentWidths {
   private(set) var longestLines: [CGFloat]
   private(set) var longestWords: [CGFloat]
 
-  init(_ cells: [[DisplayText]], columns: Int) {
-    longestLines = [CGFloat](repeating: 0, count: columns)
-    longestWords = longestLines
-    for row in cells {
-      for (c, d) in row.enumerated() {
-        let one = CTLineCreateWithAttributedString(d.string)
-        longestLines[c] = max(longestLines[c], CGFloat(CTLineGetTypographicBounds(one, nil, nil, nil)))
-        longestWords[c] = max(longestWords[c], Self.longestWord(d.string))
-      }
+  init(lines: [[DisplayText]], words: [[DisplayText]], columns: Int) {
+    longestLines = Self.widest(lines, columns) {
+      CGFloat(CTLineGetTypographicBounds(CTLineCreateWithAttributedString($0), nil, nil, nil))
     }
+    longestWords = Self.widest(words, columns, by: Self.longestWord)
+  }
+
+  private static func widest(_ cells: [[DisplayText]], _ columns: Int, by width: (NSAttributedString) -> CGFloat)
+    -> [CGFloat]
+  {
+    var out = [CGFloat](repeating: 0, count: columns)
+    for row in cells {
+      for (c, cell) in row.enumerated() { out[c] = max(out[c], width(cell.string)) }
+    }
+    return out
   }
 
   private static func breaksOnEitherSide(_ unit: unichar) -> Bool {
@@ -174,17 +178,122 @@ struct BlockCounters: Equatable {
   var images: [String: Int] = [:]
 }
 
+enum TextContext {
+  case body, list, quote
+}
+
+extension ParagraphStyles {
+  subscript(context: TextContext) -> ParagraphStyle {
+    switch context {
+    case .body: body
+    case .list: list
+    case .quote: quote
+    }
+  }
+}
+
 struct BlockGaps {
   private let m: MarkdownTheme.Metrics
   private let drawsDiagrams: Bool
+  private let givenSpaces: GivenSpaces?
   private static let drawnDiagramMargin: CGFloat = 4
+
+  private struct GivenSpace {
+    var before: CGFloat?
+    var after: CGFloat?
+
+    init(_ style: ParagraphStyle = ParagraphStyle(), fontSize: CGFloat = 0) {
+      before = style.spaceBeforeEms.map { CGFloat($0) * fontSize }
+      after = style.spaceAfterEms.map { CGFloat($0) * fontSize }
+    }
+  }
 
   init(_ typography: MarkdownTypography, _ resources: MarkdownResources) {
     m = typography.metrics
     drawsDiagrams = resources.diagrams != nil
+    givenSpaces = typography.paragraphs.givesSpace ? GivenSpaces(typography) : nil
   }
 
-  private enum Spacing { case paragraph, spacedLikeParagraph, ownMarginsOnly }
+  private struct GivenSpaces {
+    private let body, list, quote: GivenSpace
+    private let headings: [GivenSpace]
+
+    init(_ typography: MarkdownTypography) {
+      let styles = typography.paragraphs
+      let metrics = typography.metrics
+      body = GivenSpace(styles.body, fontSize: metrics.em(1))
+      list = GivenSpace(styles.list, fontSize: metrics.em(1))
+      quote = GivenSpace(styles.quote, fontSize: metrics.em(1))
+      headings = metrics.headingSizes.enumerated().map { level, size in
+        GivenSpace(styles.heading(level + 1), fontSize: metrics.em(size))
+      }
+    }
+
+    func space(_ b: MDBlock, in context: TextContext) -> GivenSpace {
+      switch (b.kind, context) {
+      case (.paragraph, .body): body
+      case (.paragraph, .list): list
+      case (.paragraph, .quote): quote
+      case (.heading(let level), _): headings[min(5, max(0, level - 1))]
+      default: GivenSpace()
+      }
+    }
+  }
+
+  struct ItemEdge {
+    var given: CGFloat?
+    var own: CGFloat = 0
+  }
+
+  struct Edges {
+    fileprivate let spacing: Spacing
+    fileprivate let margins: (top: CGFloat, bottom: CGFloat)
+    fileprivate let fontSize: CGFloat
+    fileprivate let given: (after: CGFloat?, before: CGFloat?)
+    fileprivate let outerItems: (top: ItemEdge, bottom: ItemEdge)?
+  }
+
+  func edges(_ b: MDBlock, in context: TextContext = .body) -> Edges {
+    let own = givenSpaces?.space(b, in: context)
+    var given = (after: own?.after, before: own?.before)
+    var outerItems: (top: ItemEdge, bottom: ItemEdge)?
+    if case .list(let list) = b.kind {
+      let (top, bottom) = (topEdge(of: list.items.first), bottomEdge(of: list.items.last))
+      outerItems = (top, bottom)
+      if case .list = context { given = (bottom.given, top.given) }
+    }
+    return Edges(
+      spacing: spacing(b), margins: margins(b), fontSize: fontSize(b), given: given, outerItems: outerItems)
+  }
+
+  private func givenGap(after p: Edges, before b: Edges) -> CGFloat? {
+    if let above = p.outerItems, let below = b.outerItems { return Self.givenGap(from: above.bottom, to: below.top) }
+    guard p.given.after != nil || b.given.before != nil else { return nil }
+    return max(p.given.after ?? p.margins.bottom, b.given.before ?? b.margins.top)
+  }
+
+  func bottomEdge(of item: MDListItem?) -> ItemEdge {
+    guard let item, let last = item.children.last else { return ItemEdge() }
+    let own = item.checked == nil ? margins(last).bottom : 0
+    if case .list(let nested) = last.kind { return ItemEdge(given: bottomEdge(of: nested.items.last).given, own: own) }
+    return ItemEdge(given: givenSpaces?.space(last, in: .list).after, own: own)
+  }
+
+  func topEdge(of item: MDListItem?) -> ItemEdge {
+    guard let first = item?.children.first else { return ItemEdge() }
+    if case .list(let nested) = first.kind { return topEdge(of: nested.items.first) }
+    return ItemEdge(given: givenSpaces?.space(first, in: .list).before)
+  }
+
+  static func gap(from bottom: ItemEdge, to top: ItemEdge) -> CGFloat {
+    max(bottom.given ?? bottom.own, top.given ?? top.own)
+  }
+
+  static func givenGap(from bottom: ItemEdge, to top: ItemEdge) -> CGFloat? {
+    bottom.given == nil && top.given == nil ? nil : gap(from: bottom, to: top)
+  }
+
+  fileprivate enum Spacing { case paragraph, spacedLikeParagraph, ownMarginsOnly }
 
   private func spacing(_ b: MDBlock) -> Spacing {
     switch b.kind {
@@ -215,11 +324,16 @@ struct BlockGaps {
     if case .code = b.kind { CGFloat(m.codeSize) } else { m.em(1) }
   }
 
-  func gap(after p: MDBlock, before b: MDBlock) -> CGFloat {
-    switch (spacing(p), spacing(b)) {
+  func gap(after p: MDBlock, before b: MDBlock, in context: TextContext = .body) -> CGFloat {
+    gap(after: edges(p, in: context), before: edges(b, in: context))
+  }
+
+  func gap(after p: Edges, before b: Edges) -> CGFloat {
+    if let given = givenGap(after: p, before: b) { return given }
+    switch (p.spacing, b.spacing) {
     case (.paragraph, .spacedLikeParagraph):
-      let gapInPlaceOfTopMargin = fontSize(b) * CGFloat(m.paragraphGap)
-      return max(margins(p).bottom, gapInPlaceOfTopMargin)
+      let gapInPlaceOfTopMargin = b.fontSize * CGFloat(m.paragraphGap)
+      return max(p.margins.bottom, gapInPlaceOfTopMargin)
     case (.paragraph, .paragraph), (.spacedLikeParagraph, .paragraph):
       return max(collapsedMargins(p, b), m.em(m.paragraphGap))
     default:
@@ -228,15 +342,17 @@ struct BlockGaps {
   }
 
   func gapInListItem(after p: MDBlock, before b: MDBlock) -> CGFloat {
-    switch (spacing(p), spacing(b)) {
+    let (p, b) = (edges(p, in: .list), edges(b, in: .list))
+    if let given = givenGap(after: p, before: b) { return given }
+    switch (p.spacing, b.spacing) {
     case (.paragraph, .paragraph), (.paragraph, .spacedLikeParagraph), (.spacedLikeParagraph, .paragraph):
-      max(collapsedMargins(p, b), m.em(m.paragraphGap))
+      return max(collapsedMargins(p, b), m.em(m.paragraphGap))
     default:
-      collapsedMargins(p, b)
+      return collapsedMargins(p, b)
     }
   }
 
-  private func collapsedMargins(_ p: MDBlock, _ b: MDBlock) -> CGFloat { max(margins(p).bottom, margins(b).top) }
+  private func collapsedMargins(_ p: Edges, _ b: Edges) -> CGFloat { max(p.margins.bottom, b.margins.top) }
 }
 
 enum ChromeListMarker {
@@ -282,6 +398,7 @@ struct BlockPreparer {
   var counters: BlockCounters
   let gaps: BlockGaps
   private var nesting = 0
+  private var context = TextContext.body
   private static let mathPadding: CGFloat = 4
   private static let openMathPadding: CGFloat = 6
   private static let outdatedFormulaOpacity = 0.4
@@ -312,7 +429,7 @@ struct BlockPreparer {
     var out = PreparedStack()
     var prev: MDBlock?
     for b in blocks {
-      out.blocks.append((prev.map { gaps.gap(after: $0, before: b) } ?? 0, block(b, style: style)))
+      out.blocks.append((prev.map { gaps.gap(after: $0, before: b, in: context) } ?? 0, block(b, style: style)))
       prev = b
     }
     return out
@@ -330,10 +447,11 @@ struct BlockPreparer {
     switch b.kind {
     case .paragraph:
       guard let t = b.inlineText else { return .nothing }
-      let centred = (nesting == 0 && (m.center || isOnlyAnImage(b, t))) || images(b).contains { $0.width != nil }
+      let paragraph = typography.paragraphs[context]
       return .text(
         text(
-          t, b.inlines, style: style, lineHeightRatio: CGFloat(m.lineHeight), align: centred ? .center : .left))
+          t, b.inlines, style: tracked(style, by: paragraph), lineHeightRatio: lineHeight,
+          setting: lineSetting(b, t, paragraph, fontSize: style.size)))
     case .heading(let level):
       guard let t = b.inlineText else { return .nothing }
       let l = min(5, max(0, level - 1))
@@ -343,15 +461,23 @@ struct BlockPreparer {
       s.weight = m.headingWeight
       if l == 0 { s.kern = s.size * CGFloat(m.h1Tracking) }
       s.color = Ink(.heading(style.color.role), alpha: style.color.alpha)
+      let paragraph = typography.paragraphs.heading(level)
+      let alignment = paragraph.alignment ?? (m.center && nesting == 0 ? .center : .left)
       return .text(
         text(
-          t, b.inlines, style: s, lineHeightRatio: CGFloat(m.headingLineHeights[l]),
-          align: m.center && nesting == 0 ? .center : .left))
+          t, b.inlines, style: tracked(s, by: paragraph),
+          lineHeightRatio: CGFloat(paragraph.lineHeight ?? m.headingLineHeights[l]),
+          setting: LineSetting(paragraph, alignment: alignment, fontSize: s.size)))
     case .quote(let children):
       var s = style
       s.color = Ink(.ink2)
+      let outer = context
       nesting += 1
-      defer { nesting -= 1 }
+      context = .quote
+      defer {
+        nesting -= 1
+        context = outer
+      }
       return .quote(stack(children, style: s), bar: CGFloat(m.quoteBar), padding: CGFloat(m.quotePadding))
     case .list(let list):
       return .list(self.list(list, style: style))
@@ -376,6 +502,24 @@ struct BlockPreparer {
       let raw = MDText(string: sourceText(b.range), offsets: Array(b.range.lowerBound...b.range.upperBound))
       return .text(text(raw, [], style: s, lineHeightRatio: CGFloat(m.lineHeight)))
     }
+  }
+
+  private var lineHeight: CGFloat { CGFloat(typography.paragraphs[context].lineHeight ?? m.lineHeight) }
+
+  private func tracked(_ style: InlineStyle, by paragraph: ParagraphStyle) -> InlineStyle {
+    guard let ems = paragraph.trackingEms else { return style }
+    var s = style
+    s.paragraphTracking = CGFloat(ems) * s.size
+    return s
+  }
+
+  private func lineSetting(_ b: MDBlock, _ text: MDText, _ paragraph: ParagraphStyle, fontSize: CGFloat) -> LineSetting
+  {
+    let hasNarrowedImage = images(b).contains { $0.width != nil }
+    let isFigure = isOnlyAnImage(b, text) && (nesting == 0 || hasNarrowedImage)
+    if isFigure { return LineSetting(alignment: .center) }
+    let isCentred = hasNarrowedImage || (nesting == 0 && m.center)
+    return LineSetting(paragraph, alignment: paragraph.alignment ?? (isCentred ? .center : .left), fontSize: fontSize)
   }
 
   private func images(_ b: MDBlock) -> [MDImage] {
@@ -411,13 +555,13 @@ struct BlockPreparer {
 
   private mutating func text(
     _ text: MDText, _ inlines: [MDInline], style: InlineStyle, lineHeightRatio: CGFloat,
-    align: PreparedText.Align = .left
+    setting: LineSetting = LineSetting()
   ) -> PreparedText {
     var ib = InlineBuilder(typography: typography, resources: resources, imageCounts: counters.images)
     ib.head = head
     let d = ib.build(text, inlines, style)
     counters.images = ib.imageCounts
-    return PreparedText(display: d, style: style, lineHeightRatio: lineHeightRatio, align: align)
+    return PreparedText(display: d, style: style, lineHeightRatio: lineHeightRatio, setting: setting)
   }
 
   private func generatedText(_ s: String, at source: Int, style: InlineStyle) -> DisplayText {
@@ -448,7 +592,11 @@ struct BlockPreparer {
         if group[0].checked != nil { marker = .task } else if case .task = marker { marker = .bullet("-") }
       }
       var items = self.items(group, marker: marker, style: style, depth: depth)
-      if i > 0, !items.isEmpty { items[0].gapBefore = CGFloat(m.listMargin) }
+      if i > 0, !items.isEmpty {
+        items[0].gapBefore =
+          BlockGaps.givenGap(from: gaps.bottomEdge(of: groups[i - 1].last), to: gaps.topEdge(of: group[0]))
+          ?? CGFloat(m.listMargin)
+      }
       out.items += items
       first += group.count
     }
@@ -458,17 +606,24 @@ struct BlockPreparer {
   private mutating func items(_ list: [MDListItem], marker: MDList.Marker, style: InlineStyle, depth: Int)
     -> [PreparedList.Item]
   {
+    let outer = context
     nesting += 1
-    defer { nesting -= 1 }
+    context = .list
+    defer {
+      nesting -= 1
+      context = outer
+    }
     let task = {
       if case .task = marker { return true }
       return list.contains { $0.checked != nil }
     }()
     let indent = task ? CGFloat(m.taskIndent) : m.em(m.listIndent)
-    let line = CGFloat(m.lineHeight) * style.size
+    let line = lineHeight * style.size
     var out: [PreparedList.Item] = []
     var gapBefore: CGFloat = 0
     for (i, item) in list.enumerated() {
+      let nextGap = BlockGaps.gap(from: gaps.bottomEdge(of: item), to: gaps.topEdge(of: list[safe: i + 1]))
+      defer { gapBefore = nextGap }
       if let checked = item.checked {
         let box = CGFloat(m.taskBox)
         let inset = indent + box + CGFloat(m.taskGap)
@@ -485,7 +640,6 @@ struct BlockPreparer {
               CGRect(x: indent - inset, y: (line - box) / 2, width: box, height: box), checked: checked,
               radius: CGFloat(m.taskBoxRadius)),
             textInset: inset, minimumHeight: line, children: stack(item.children, style: s)))
-        gapBefore = 0
         continue
       }
       let mark: PreparedList.Marker
@@ -495,7 +649,7 @@ struct BlockPreparer {
         mark = .number(
           PreparedText(
             display: generatedText("\(start + i). ", at: item.markerRange.lowerBound, style: ms), style: style,
-            lineHeightRatio: CGFloat(m.lineHeight), holdsCaret: false))
+            lineHeightRatio: lineHeight, holdsCaret: false))
       } else {
         let font = FontBook.font(style.families, size: style.size, weight: 400)
         let baseline = FontBook.baseline(font, lineHeight: line)
@@ -514,7 +668,6 @@ struct BlockPreparer {
       }
       out.append(
         .init(gapBefore: gapBefore, marker: mark, textInset: indent, minimumHeight: line, children: children))
-      gapBefore = item.children.last.map { gaps.margins($0).bottom } ?? 0
     }
     return out
   }
@@ -639,18 +792,21 @@ struct BlockPreparer {
       return .source(
         PreparedText(
           display: generatedText(latex, at: 0, style: s), style: s, lineHeightRatio: CGFloat(m.lineHeight),
-          align: .center, holdsCaret: false),
+          setting: LineSetting(alignment: .center), holdsCaret: false),
         padding: padding)
     }
-    let line = KaTeXDisplayLine(formula.picture, size: size, hasLetters: MathTag.hasLetter(body))
     var tagPicture: MathPicture?
     if let tag, case .ok(let t) = typesetter.typeset(tag, display: false, preamble: resources.mathPreamble) {
       tagPicture = t
     }
+    let sized = SizedFormula(
+      formula: DisplayFormula(
+        latex: body, typesetter: typesetter, preamble: resources.mathPreamble, picture: formula.picture,
+        tag: tagPicture),
+      size: size)
     return .formula(
-      formula.picture, tag: tagPicture, size: size,
-      color: formula.isOutdated ? style.color.alpha(Self.outdatedFormulaOpacity) : style.color,
-      baseline: padding + line.above, height: padding + line.above + line.below + padding)
+      sized, hasLetters: MathTag.hasLetter(body),
+      color: formula.isOutdated ? style.color.alpha(Self.outdatedFormulaOpacity) : style.color, padding: padding)
   }
 
   private func formula(_ body: String, _ typesetter: MathTypesetter, openAt start: Int?) -> (
@@ -675,17 +831,19 @@ struct BlockPreparer {
       if r == 0 { s.weight = m.headingWeight }
       cells.append(
         (0..<columns).map { c in
-          let align: PreparedText.Align =
+          let alignment: ParagraphStyle.Alignment =
             switch c < t.align.count ? t.align[c] : .none {
             case .center: .center
             case .right: .right
             default: .left
             }
+          let setting = LineSetting(alignment: alignment)
           guard c < row.count else {
             return PreparedText(
-              display: DisplayText(), style: s, lineHeightRatio: CGFloat(m.lineHeight), align: align, holdsCaret: false)
+              display: DisplayText(), style: s, lineHeightRatio: CGFloat(m.lineHeight), setting: setting,
+              holdsCaret: false)
           }
-          return text(row[c].text, row[c].inlines, style: s, lineHeightRatio: CGFloat(m.lineHeight), align: align)
+          return text(row[c].text, row[c].inlines, style: s, lineHeightRatio: CGFloat(m.lineHeight), setting: setting)
         })
     }
     var caption: (gapBefore: CGFloat, text: PreparedText, gapAfter: CGFloat)?
@@ -696,16 +854,19 @@ struct BlockPreparer {
       let marginLeftToCaption = CGFloat(m.captionMargin[1] - m.tableMargin)
       caption = (
         CGFloat(m.captionMargin[0]),
-        text(cap.text, cap.inlines, style: cs, lineHeightRatio: CGFloat(m.captionLineHeight), align: .center),
+        text(
+          cap.text, cap.inlines, style: cs, lineHeightRatio: CGFloat(m.captionLineHeight),
+          setting: LineSetting(alignment: .center)),
         max(0, marginLeftToCaption)
       )
     }
+    let displays = cells.map { $0.map(\.display) }
     let dependsOnTableWidth = cells.contains { $0.contains { $0.display.dependsOnWidth } }
     return .table(
       PreparedTable(
         cells: cells, columns: columns,
         contentWidths: dependsOnTableWidth
-          ? .dependOnTableWidth : .known(ColumnContentWidths(cells.map { $0.map(\.display) }, columns: columns)),
+          ? .dependOnTableWidth : .known(ColumnContentWidths(lines: displays, words: displays, columns: columns)),
         narrowestContent: 2 * m.em(m.tableSize), sizesSetByHand: sizesSetByHand,
         cellPadding: (CGFloat(m.cellPadding[0]), CGFloat(m.cellPadding[1])), radius: CGFloat(m.tableRadius),
         narrowestTable: CGFloat(m.tableMinWidth), caption: caption))
