@@ -93,7 +93,8 @@ import UniformTypeIdentifiers
 
   @Test(arguments: BaselineDocument.all) func layouts(_ d: BaselineDocument) throws {
     _ = testFonts
-    let resources = BaselineResources(math: try #require(engines))
+    let math = try #require(engines)
+    let resources = BaselineResources(math: math)
     let doc = MarkdownDocument(d.source)
     var dump = BaselineDump(theme: BaselineLook.plain.theme)
     let cases: [(CGFloat?, BaselineLook, MDLayoutInfo?)] = [
@@ -115,7 +116,8 @@ import UniformTypeIdentifiers
 
   @Test(arguments: BaselineDocument.all) func geometry(_ d: BaselineDocument) throws {
     _ = testFonts
-    let resources = BaselineResources(math: try #require(engines))
+    let math = try #require(engines)
+    let resources = BaselineResources(math: math)
     let doc = MarkdownDocument(d.source)
     let theme = BaselineLook.full.theme
     let l = BlockLayout(doc, width: 332, theme: theme, layout: d.info, resources: resources)
@@ -170,7 +172,8 @@ import UniformTypeIdentifiers
 
   @Test func editing() throws {
     _ = testFonts
-    let resources = BaselineResources(math: try #require(engines))
+    let math = try #require(engines)
+    let resources = BaselineResources(math: math)
     let source = BaselineDocument.editing
     let doc = MarkdownDocument(source)
     let theme = BaselineLook.full.theme

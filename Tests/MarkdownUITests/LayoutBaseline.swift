@@ -3,6 +3,7 @@ import CoreGraphics
 import CoreText
 import Foundation
 import MarkdownCore
+import Testing
 
 @testable import MarkdownUI
 
@@ -21,7 +22,7 @@ struct BaselineDocument: Sendable, CustomTestStringConvertible {
 
         中文混排一段，看看**加粗**、*斜体*、==高亮 marked `code` 文字==和“引号”（括号）怎样折行，再接一句 English words，结尾。
 
-        AVATAR To Wave fi fl ffi **AVATAR To Wave** :rocket: 👩‍👩‍👧 表情 \\* escaped.
+        AVATAR To Wave fi fl ffi **AVATAR To Wave :rocket: *斜体 slanted*** :rocket: 👩‍👩‍👧 表情 \\* escaped.
 
         first line  
         second line after a hard break
