@@ -696,6 +696,8 @@ let book = MarkdownPaginator(flow) { pageIndex in
 
 1. **`MarkdownTheme` 有不兼容的改动。** `keywordWeight` 和 `italicComments` 直接移到 `typography`，不保留旧的写法，因为保留就意味着配色仍然可能影响排版。现有的调用方需要相应修改。
 2. **MathJax 升级后，一部分公式的尺寸有变化。** 多数只有细微差别，变化较明显的列在“公式换行”一节。如果要求和现在完全一致，就只能留在 MathJax 3，自己实现公式换行。
+3. **`MathTypesetter` 协议有不兼容的改动。** `typeset` 增加了宽度参数 `lineWidthEms`，因为公式换行必须知道行宽。自己实现这个协议的调用方需要相应修改，调用时仍然可以省略这个参数。
+4. **行尾悬挂不区分中文和西文。** 开启 `hangsPunctuation` 后，西文的逗号和句号也伸出栏外。
 
 ## 已经验证的系统行为
 
