@@ -56,8 +56,7 @@ import UniformTypeIdentifiers
   }
 
   func pixels(_ name: String, _ size: CGSize, _ draw: (CGContext) -> Void) throws {
-    // a share of no width (natural) is a picture of gigabytes: held by its text baseline alone
-    guard let folder = Self.pictures, size.width * size.height < 4_000_000 else { return }
+    guard let folder = Self.pictures else { return }
     let ctx = Self.context(size, scale: 2)
     draw(ctx)
     let file = folder.appending(path: name.replacingOccurrences(of: " ", with: "_") + ".png")
@@ -109,6 +108,7 @@ import UniformTypeIdentifiers
       dump.section(name)
       dump.add("widest \(BaselineDump.n(l.widestLine))")
       dump.layout(l, runs: width == 332)
+      guard width != nil else { continue }
       try pixels(name, l.size) { ctx in
         l.draw(in: ctx, scale: 2, clip: CGRect(origin: .zero, size: l.size)) { _ in Self.picture }
       }
