@@ -81,7 +81,7 @@ extension LaidItems {
         } else {
           _ = CTLineGetTypographicBounds(l.line, &ascent, nil, nil)
         }
-        found = CGPoint(x: l.origin.x + CTLineGetOffsetForStringIndex(l.line, i, nil), y: l.origin.y - ascent)
+        found = CGPoint(x: l.origin.x + l.painted.x(at: i), y: l.origin.y - ascent)
         return
       }
     }

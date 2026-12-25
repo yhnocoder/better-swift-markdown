@@ -93,6 +93,8 @@ editor.delegate = self   // MarkdownEditorDelegate: the text as edited, size cha
   `MarkdownTheme.sample(dark:)` is a look to start from. It has two parts: `typography` (`MarkdownTypography`) decides
   the layout, `palette` (`MarkdownPalette`) only the colours. When the system's appearance switches,
   `editor.recolour(palette)` or `layout.palette = palette` draws the same layout in other colours.
+  `typography.paragraphs` (`ParagraphStyles`) sets how paragraphs, headings, lists and quotes are aligned, indented,
+  spaced and broken into lines; `.publication` is a justified setting for print.
 - **Fonts**: the font families a theme names come from the system, or from the host's own files: set
   `MarkdownAssets.fontFolder` and `MarkdownAssets.fontFiles` before the first layout, and each family is registered
   the first time it is drawn with.

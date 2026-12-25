@@ -19,14 +19,29 @@ struct PaintedLine {
     let ink: Ink
   }
 
+  struct Appended {
+    let line: PaintedLine
+    let x: CGFloat
+  }
+  private final class Respacing {
+    let edges: GlyphEdges?
+    let appended: [Appended]
+    init(edges: GlyphEdges?, appended: [Appended] = []) {
+      self.edges = edges
+      self.appended = appended
+    }
+  }
+
   let line: CTLine
   let glyphs: Glyphs
   let atoms: [Atom]
   let underGlyphs: [DecorationSpan]
   let overGlyphs: [DecorationSpan]
+  private var respacing: Respacing?
 
-  init(_ line: CTLine) {
+  init(_ line: CTLine, edges: GlyphEdges? = nil) {
     self.line = line
+    respacing = edges.map { Respacing(edges: $0) }
     var runs: [PaintedRun] = []
     var atoms: [Atom] = []
     for run in CTLineGetGlyphRuns(line) as! [CTRun] {
@@ -40,13 +55,13 @@ struct PaintedLine {
           strokeWidth: font.flatMap { f in strokeToFontSize.map { CTFontGetSize(f) * CGFloat($0) } },
           slant: font.map(Self.syntheticSlant) ?? 0))
       if let box = attributes[Attr.atom] as? AtomBox {
-        let x = CTLineGetOffsetForStringIndex(line, CTRunGetStringRange(run).location, nil)
+        let x = Self.x(at: CTRunGetStringRange(run).location, line, edges)
         atoms.append(Atom(box: box, x: x, ink: ink))
       }
     }
     self.atoms = atoms
     glyphs = Self.oneInk(runs).map { .oneInk($0) } ?? .runByRun(runs)
-    let spans = Self.decorationSpans(line)
+    let spans = Self.decorationSpans(line, edges)
     underGlyphs = spans.filter(\.isHighlight) + spans.filter(\.isBox)
     overGlyphs = spans.filter { !$0.isHighlight && !$0.isBox }
   }
@@ -61,6 +76,34 @@ struct PaintedLine {
     atoms = []
     underGlyphs = []
     overGlyphs = []
+  }
+
+  func appending(_ next: PaintedLine, at x: CGFloat) -> PaintedLine {
+    var out = self
+    out.respacing = Respacing(edges: respacing?.edges, appended: appended + [Appended(line: next, x: x)])
+    return out
+  }
+
+  var appended: [Appended] { respacing?.appended ?? [] }
+
+  static func x(at index: Int, _ line: CTLine, _ edges: GlyphEdges?) -> CGFloat {
+    edges?.x(at: index) ?? CTLineGetOffsetForStringIndex(line, index, nil)
+  }
+
+  func x(at index: Int) -> CGFloat { Self.x(at: index, line, respacing?.edges) }
+
+  func index(at x: CGFloat) -> Int? {
+    if let edges = respacing?.edges { return edges.index(at: x) }
+    let index = CTLineGetStringIndexForPosition(line, CGPoint(x: x, y: 0))
+    return index == kCFNotFound ? nil : index
+  }
+
+  func runs(with key: NSAttributedString.Key) -> [(range: NSRange, value: Any)] {
+    (CTLineGetGlyphRuns(line) as! [CTRun]).compactMap { run in
+      guard let value = (CTRunGetAttributes(run) as NSDictionary)[key] else { return nil }
+      let range = CTRunGetStringRange(run)
+      return (NSRange(location: range.location, length: range.length), value)
+    }
   }
 
   var width: CGFloat { CGFloat(CTLineGetTypographicBounds(line, nil, nil, nil)) }
@@ -97,5 +140,7 @@ struct PaintedLine {
         CTRunDraw(r.run, ctx, CFRange())
       }
     }
+    guard let respacing else { return }
+    for next in respacing.appended { next.line.drawGlyphs(at: CGPoint(x: origin.x + next.x, y: origin.y), inks, ctx) }
   }
 }

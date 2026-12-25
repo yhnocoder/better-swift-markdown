@@ -30,12 +30,6 @@ enum RowWidth {
   }
 }
 
-enum LineBreaks {
-  case fitting
-  case newlinesOnly
-  case given([Int])
-}
-
 struct Row {
   enum Content {
     case line(TextBlock, TextBlock.Line)
@@ -161,88 +155,60 @@ struct BlockRows {
     }
   }
 
-  private static func wordEnd(_ s: NSString, from start: Int, _ n: Int) -> Int {
-    let t = CFStringTokenizerCreate(
-      nil, s, CFRange(location: start, length: n - start), kCFStringTokenizerUnitLineBreak, nil)
-    guard CFStringTokenizerAdvanceToNextToken(t) != [] else { return n }
-    let r = CFStringTokenizerGetCurrentTokenRange(t)
-    return r.location + r.length
-  }
-
   private static func set(
     _ t: PreparedText, x: CGFloat, width: RowWidth, breaks: LineBreaks = .fitting, overflow: Overflow = .allow
   ) -> TextBlock {
     var d = t.display.laid(in: width.outer)
     if overflow == .fit, let limit = width.lineLimit { d = d.fittingDisplayFormulas(in: limit) }
     let extent = width.extent
-    let limit = t.display.dependsOnWidth ? width.outer : width.lineLimit
     let style = t.style
     let strut = FontBook.font(style.families, size: style.size, weight: style.weight, italic: style.italic)
     let lh = t.lineHeightRatio * style.size
     let strutAbove = FontBook.baseline(strut, lineHeight: lh)
-    var lines: [TextBlock.Line] = []
-    var top: CGFloat = 0
-    let attr = d.string
-    let n = attr.length
-    var widest: CGFloat = 0
-    if n == 0 {
+    if d.string.length == 0 {
       let line = PaintedLine("", font: nil, ink: style.color)
-      lines.append(.init(painted: line, origin: CGPoint(x: x, y: strutAbove), top: 0, height: lh, range: NSRange()))
+      let lines = [
+        TextBlock.Line(painted: line, origin: CGPoint(x: x, y: strutAbove), top: 0, height: lh, range: NSRange())
+      ]
       let block = TextBlock(display: d, lines: lines, frame: CGRect(x: x, y: 0, width: extent, height: lh))
       block.caret = t.holdsCaret
       return block
     }
-    let ts = CTTypesetterCreateWithAttributedString(attr)
-    func lengthToNewline(from start: Int) -> Int {
-      let newline = (attr.string as NSString).rangeOfCharacter(
-        from: .newlines, range: NSRange(location: start, length: n - start)
-      ).location
-      return newline == NSNotFound ? n - start : newline - start + 1
-    }
-    func length(from start: Int) -> Int {
-      switch breaks {
-      case .newlinesOnly: return lengthToNewline(from: start)
-      case .given(let lengths): return lines.count < lengths.count ? lengths[lines.count] : n - start
-      case .fitting:
-        return limit.map { CTTypesetterSuggestLineBreak(ts, start, Double($0)) } ?? lengthToNewline(from: start)
-      }
-    }
-    func lengthKeepingWords(from start: Int) -> Int {
-      if case .newlinesOnly = breaks { return length(from: start) }
-      guard let limit, limit <= 1 else { return length(from: start) }
-      return max(length(from: start), wordEnd(attr.string as NSString, from: start, n) - start)
-    }
-    var start = 0
-    while start < n {
-      let len = max(1, lengthKeepingWords(from: start))
-      let line = CTTypesetterCreateLine(ts, CFRange(location: start, length: len))
-      let painted = PaintedLine(line)
+    let setter = LineSetter(
+      string: d.string, setting: t.setting, fontSize: style.size,
+      limit: t.display.dependsOnWidth ? width.outer : width.lineLimit, breaks: breaks)
+    var lines: [TextBlock.Line] = []
+    var top: CGFloat = 0
+    var widest: CGFloat = 0
+    var hang: CGFloat = 0
+    for line in setter.lines() {
       var above = strutAbove
       var below = lh - strutAbove
-      var align = t.align
-      for a in painted.atoms {
+      var alignment = line.alignment
+      for a in line.painted.atoms {
         above = max(above, a.box.ascent)
         below = max(below, a.box.descent)
-        if a.box.center { align = .center }
+        if a.box.center { alignment = .center }
       }
-      let lw = CGFloat(CTLineGetTypographicBounds(line, nil, nil, nil) - CTLineGetTrailingWhitespaceWidth(line))
-      widest = max(widest, lw)
-      let lx =
-        switch align {
-        case .left: x
-        case .center: x + max(0, (extent - lw) / 2)
-        case .right: x + max(0, extent - lw)
+      widest = max(widest, line.indent + line.width)
+      let room = max(0, extent - line.indent - line.width)
+      let left =
+        switch alignment {
+        case .left, .justified: x + line.indent
+        case .center: x + line.indent + room / 2
+        case .right: x + line.indent + room
         }
+      hang = max(hang, left + line.width + line.hang - (x + extent))
       lines.append(
         .init(
-          painted: painted, origin: CGPoint(x: lx, y: top + above), top: top, height: above + below,
-          range: NSRange(location: start, length: len)))
+          painted: line.painted, origin: CGPoint(x: left, y: top + above), top: top, height: above + below,
+          range: line.range))
       top += above + below
-      start += len
     }
     let frameWidth = if case .newlinesOnly = breaks { widest } else { extent }
     let block = TextBlock(
-      display: d, lines: lines, frame: CGRect(x: x, y: 0, width: frameWidth, height: top), widest: widest)
+      display: d, lines: lines, frame: CGRect(x: x, y: 0, width: frameWidth, height: top), widest: widest,
+      hang: t.setting.hangsPunctuation ? hang : 0)
     block.caret = t.holdsCaret
     return block
   }
@@ -502,7 +468,7 @@ struct PlacedRows {
     let block = TextBlock(
       display: t.source.display, lines: t.lines,
       frame: CGRect(x: f.minX, y: first.top, width: f.width, height: last.top + last.height - first.top),
-      widest: t.source.widest)
+      widest: t.source.widest, hang: t.source.hang)
     block.caret = t.source.caret
     items[t.at] = .text(block)
     text = nil
@@ -570,7 +536,8 @@ extension TextBlock.Line {
 extension TextBlock {
   func moved(by dy: CGFloat) -> TextBlock {
     let t = TextBlock(
-      display: display, lines: lines.map { $0.moved(by: dy) }, frame: frame.offsetBy(dx: 0, dy: dy), widest: widest)
+      display: display, lines: lines.map { $0.moved(by: dy) }, frame: frame.offsetBy(dx: 0, dy: dy), widest: widest,
+      hang: hang)
     t.caret = caret
     return t
   }

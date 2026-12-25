@@ -141,7 +141,8 @@ enum Item {
 
   var bounds: CGRect {
     switch self {
-    case .text(let t): t.frame
+    case .text(let t):
+      CGRect(origin: t.frame.origin, size: CGSize(width: t.frame.width + t.hang, height: t.frame.height))
     case .fill(let r, _, _), .stroke(let r, _, _, _), .checkbox(let r, _, _), .header(let r, _, _), .clip(let r, _): r
     case .line(let a, let b, _, let w):
       CGRect(x: min(a.x, b.x), y: min(a.y, b.y), width: abs(a.x - b.x), height: abs(a.y - b.y)).insetBy(dx: -w, dy: -w)
@@ -180,13 +181,15 @@ final class TextBlock {
   var caret = false
   /// its widest line's width, trailing spaces left out (what it would take without wrapping, max-content)
   let widest: CGFloat
+  let hang: CGFloat
   /// the unwrapped code block it is a line of, which scrolls its lines across on their own (nil: anything else)
   var scroller: CodeScroller?
-  init(display: DisplayText, lines: [Line], frame: CGRect, widest: CGFloat = 0) {
+  init(display: DisplayText, lines: [Line], frame: CGRect, widest: CGFloat = 0, hang: CGFloat = 0) {
     self.display = display
     self.lines = lines
     self.frame = frame
     self.widest = widest
+    self.hang = hang
   }
 }
 

@@ -777,6 +777,10 @@ struct InlineBuilder {
       getWidth: { Unmanaged<AtomBox>.fromOpaque($0).takeUnretainedValue().width })
     return CTRunDelegateCreate(&cb, Unmanaged.passRetained(a).toOpaque())!
   }
+
+  static func delegate(_ a: AtomBox, trailingSpace: CGFloat) -> CTRunDelegate {
+    delegate(AtomBox(.spacer, width: a.width + trailingSpace, ascent: a.ascent, descent: a.descent))
+  }
 }
 
 /// The emoji glyph for a gemoji name

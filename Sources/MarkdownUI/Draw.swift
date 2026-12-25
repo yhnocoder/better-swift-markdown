@@ -306,7 +306,7 @@ extension PaintedLine {
   /// falls back to its own font, an atom is a run of its own): a highlight or line drawn per run breaks up at each one,
   /// as the page's never does. Boxes join by their id, the rest while their runs follow on with the same colour; the
   /// span is placed by the style's own font, never a fallback's, so it keeps one height along the line.
-  static func decorationSpans(_ line: CTLine) -> [DecorationSpan] {
+  static func decorationSpans(_ line: CTLine, _ edges: GlyphEdges?) -> [DecorationSpan] {
     var out: [DecorationSpan] = []
     var open: [Decoration: Int] = [:]
     for run in CTLineGetGlyphRuns(line) as! [CTRun] {
@@ -320,8 +320,9 @@ extension PaintedLine {
       if let c = attrs[Attr.underline] as? Ink { kinds.append(.underline(c)) }
       if let c = attrs[Attr.strike] as? Ink { kinds.append(.strike(c)) }
       guard !kinds.isEmpty else { continue }
-      let x0 = CTLineGetOffsetForStringIndex(line, r.location, nil)
-      let x1 = CTLineGetOffsetForStringIndex(line, r.location + r.length, nil)
+      let x0 = x(at: r.location, line, edges)
+      let atomWidth = edges == nil ? nil : (attrs[Attr.atom] as? AtomBox)?.width
+      let x1 = atomWidth.map { x0 + $0 } ?? x(at: r.location + r.length, line, edges)
       let face = (attrs[Attr.face] ?? attrs[kCTFontAttributeName]) as! CTFont
       for k in kinds {
         let isBox = if case .box = k { true } else { false }
@@ -399,8 +400,7 @@ extension MarkdownLayout {
     }
     scan(laid.items)
     guard let (t, l) = best else { return .text(offset: 0) }
-    var i = CTLineGetStringIndexForPosition(l.line, CGPoint(x: point.x - l.origin.x, y: 0))
-    if i == kCFNotFound { i = l.range.location }
+    var i = l.painted.index(at: point.x - l.origin.x) ?? l.range.location
     i = min(max(i, l.range.location), l.range.location + l.range.length)
     if let link = t.display.links.first(where: { NSLocationInRange(i, $0.0) }) { return .link(url: link.1) }
     if let ref = t.display.refs.first(where: { NSLocationInRange(i, $0.0) }) {

@@ -1,0 +1,290 @@
+import CodeUI
+import CoreGraphics
+import Foundation
+import MarkdownCore
+import Testing
+
+@testable import MarkdownUI
+
+struct ParagraphStyleTests {
+  private static let mixed = """
+    他说：“排版（typesetting）的目标，是让读者忘记它的存在。”这句话出自《书籍设计》（第二版），「引文」。段落里有公式 $x^2+y^2$，也有`inline code`和**强调**，还有[链接](https://example.com)。窄栏两端对齐时，前一行放得太满会让后一行太松……因此需要按整段优化——先列出所有位置，再找出最均匀的断法。The quick brown fox jumps over the lazy dog, while typographers consider justification.
+    """
+
+  private struct Resources: MarkdownResources {
+    var math: MathTypesetter? { engines }
+    func imageSize(_ src: String) -> CGSize? { CGSize(width: 100, height: 50) }
+    func ref(label: String, target: String?) -> MarkdownRefHit? { nil }
+    func highlight(lines: [String], language: String) -> [[CodeRun]]? { nil }
+    var mathPreamble: String { "" }
+  }
+
+  private func theme(_ change: (inout ParagraphStyles) -> Void) -> MarkdownTheme {
+    _ = testFonts
+    var theme = testTheme
+    change(&theme.typography.paragraphs)
+    return theme
+  }
+
+  private func body(_ change: (inout ParagraphStyle) -> Void) -> MarkdownTheme { theme { change(&$0.body) } }
+
+  private func layout(_ source: String, width: CGFloat?, _ theme: MarkdownTheme) -> MarkdownLayout {
+    MarkdownLayout.make(MarkdownDocument(source), width: width, theme: theme, layout: nil, resources: Resources())
+  }
+
+  private func texts(_ layout: MarkdownLayout) -> [TextBlock] { layout.laid.caretTexts }
+
+  private func rightEdge(_ line: TextBlock.Line, in text: TextBlock) -> CGFloat {
+    let string = text.display.string.string as NSString
+    var end = NSMaxRange(line.range)
+    while end > line.range.location, [0x20, 0x0A, 0x2028].contains(string.character(at: end - 1)) { end -= 1 }
+    let appended = line.painted.appended.reduce(0) { $0 + $1.line.width }
+    return line.origin.x + line.painted.x(at: end) + appended
+  }
+
+  private func string(_ line: TextBlock.Line, in text: TextBlock) -> String {
+    (text.display.string.string as NSString).substring(with: line.range)
+  }
+
+  @Test(arguments: [180, 240, 300, 420] as [CGFloat])
+  func everyLineButTheLastEndsAtTheRightEdgeOrIsTooLoose(_ width: CGFloat) throws {
+    let theme = body {
+      $0 = .publication
+      $0.hangsPunctuation = false
+      $0.hyphenates = true
+    }
+    let text = try #require(texts(layout(Self.mixed, width: width, theme)).first)
+    #expect(text.lines.count > 3)
+    for line in text.lines.dropLast() {
+      let slack = width - rightEdge(line, in: text)
+      #expect(abs(slack) < 0.05 || slack > 0.16 * width - 0.05, "\(string(line, in: text)): \(slack)")
+    }
+    let shown = text.lines.map { string($0, in: text) }.joined()
+    #expect(shown == text.display.string.string)
+    #expect(text.lines.allSatisfy { $0.origin.x == 0 })
+  }
+
+  @Test(arguments: [ParagraphStyle.LineBreaking.lineByLine, .optimal, .balanced], [false, true])
+  func onlyWhatCannotBreakIsWiderThanTheColumn(_ breaking: ParagraphStyle.LineBreaking, _ hyphenates: Bool) throws {
+    let source = Self.mixed + " https://example.com/averylongaddress/withoutanyplacetobreak/index.html 结束。"
+    let theme = body {
+      $0 = .publication
+      $0.lineBreaking = breaking
+      $0.hyphenates = hyphenates
+    }
+    for width in stride(from: 24 as CGFloat, through: 400, by: 17) {
+      let text = try #require(texts(layout(source, width: width, theme)).first)
+      #expect(text.lines.map { string($0, in: text) }.joined() == text.display.string.string)
+      for line in text.lines where !line.painted.atoms.contains(where: { $0.box.width > 0.5 * width }) {
+        let shown = string(line, in: text).trimmingCharacters(in: .whitespaces)
+        let end = rightEdge(line, in: text) - (CJKPunctuation.hangs(shown.unicodeScalars.last!) ? 14 : 0)
+        #expect(end <= width + 0.05 || shown.count == 1, "\(width): \(shown) \(end)")
+      }
+    }
+  }
+
+  @Test func theLastLineIsAlignedOnItsOwn() throws {
+    let source = String(repeating: "窄栏两端对齐时前一行放得太满", count: 3)
+    let left = try #require(texts(layout(source, width: 200, body { $0 = .publication })).first)
+    #expect(rightEdge(left.lines[left.lines.count - 1], in: left) < 190)
+    let centred = try #require(
+      texts(
+        layout(
+          source, width: 200,
+          body {
+            $0 = .publication
+            $0.lastLineAlignment = .center
+          })
+      ).first)
+    let last = centred.lines[centred.lines.count - 1]
+    #expect(abs(last.origin.x + rightEdge(last, in: centred) - 200) < 0.05)
+  }
+
+  @Test func aParagraphIsIndentedOnItsFirstLineAndHangsOnTheOthers() throws {
+    let theme = body {
+      $0.firstLineIndentEms = 2
+      $0.hangingIndentEms = 1
+    }
+    let text = try #require(texts(layout(Self.mixed, width: 240, theme)).first)
+    let em = CGFloat(theme.metrics.bodySize)
+    #expect(text.lines[0].origin.x == 2 * em)
+    #expect(text.lines.dropFirst().allSatisfy { $0.origin.x == em })
+    #expect(text.lines.allSatisfy { rightEdge($0, in: text) <= 240.5 })
+  }
+
+  @Test(arguments: [ParagraphStyle.LineBreaking.lineByLine, .optimal, .balanced])
+  func noLineStartsWithClosingPunctuationOrEndsWithOpening(_ breaking: ParagraphStyle.LineBreaking) throws {
+    let closing = Array("、。，．：；！？）」』】〕》〉〗］｝")
+    let opening = Array("（「『【〔《〈〖［｛")
+    let source =
+      closing.map { "文字排版\($0)" }.joined() + opening.map { "断行规则\($0)" }.joined()
+      + zip(opening, closing.reversed()).map { "\($0)引\($1)，" }.joined()
+    let theme = body {
+      $0 = .publication
+      $0.lineBreaking = breaking
+    }
+    for width in stride(from: 90 as CGFloat, through: 200, by: 7) {
+      let text = try #require(texts(layout(source, width: width, theme)).first)
+      let lines = text.lines.map { string($0, in: text) }
+      #expect(lines.dropFirst().allSatisfy { !closing.contains($0.first!) }, "\(width): \(lines)")
+      #expect(lines.dropLast().allSatisfy { !opening.contains($0.last!) }, "\(width): \(lines)")
+    }
+  }
+
+  @Test func adjacentPunctuationLosesItsSpareBlank() throws {
+    let source = "书（一），「二」。《三》（四）"
+    let wide = try #require(texts(layout(source, width: 600, testTheme)).first)
+    let tight = try #require(texts(layout(source, width: 600, body { $0.tightensPunctuation = true })).first)
+    let em = CGFloat(testTheme.metrics.bodySize)
+    let saved = rightEdge(wide.lines[0], in: wide) - rightEdge(tight.lines[0], in: tight)
+    #expect(saved > 2 * em && saved <= 2.5 * em + 0.01, "\(saved / em)")
+    let edges = (0...(source as NSString).length).map { tight.lines[0].painted.x(at: $0) }
+    #expect(zip(edges, edges.dropFirst()).allSatisfy { $1 - $0 > 0.4 * em }, "\(edges)")
+  }
+
+  @Test func punctuationAtALinesEndHangsOutsideTheColumn() throws {
+    let source = "排版的目标是让读者忘记，它的存在本身就是一种成功"
+    let em = CGFloat(testTheme.metrics.bodySize)
+    let width = 11 * em + 1
+    let within = try #require(texts(layout(source, width: width, testTheme)).first)
+    #expect(string(within.lines[0], in: within) == "排版的目标是让读者忘")
+    let hanging = layout(source, width: width, body { $0.hangsPunctuation = true })
+    let text = try #require(texts(hanging).first)
+    #expect(string(text.lines[0], in: text) == "排版的目标是让读者忘记，")
+    #expect(text.hang > 0.5 * em)
+    #expect(hanging.laid.items[0].bounds.maxX >= rightEdge(text.lines[0], in: text) - 0.01)
+    #expect(hanging.size.width == width)
+  }
+
+  @Test func aHyphenIsDrawnButIsNotText() throws {
+    let source = "extraordinarily complicated international typographers"
+    let text = try #require(texts(layout(source, width: 75, body { $0.hyphenates = true })).first)
+    let hyphenated = text.lines.filter { !$0.painted.appended.isEmpty }
+    #expect(!hyphenated.isEmpty)
+    #expect(text.display.string.string == source)
+    #expect(text.lines.allSatisfy { rightEdge($0, in: text) <= 75.01 })
+  }
+
+  @Test func addressesAndCodeAreNotHyphenated() throws {
+    let source = "see example.com/international/typographers and `internationalization`"
+    let text = try #require(texts(layout(source, width: 110, body { $0.hyphenates = true })).first)
+    #expect(text.lines.allSatisfy { $0.painted.appended.isEmpty })
+  }
+
+  @Test(arguments: [false, true])
+  func aPointOnACaretFindsItAgain(_ hyphenates: Bool) {
+    let theme = body {
+      $0 = .publication
+      $0.hyphenates = hyphenates
+    }
+    let layout = BlockLayout(
+      MarkdownDocument(Self.mixed), width: 260, theme: theme, layout: nil, resources: Resources())
+    var last: CGRect?
+    for text in layout.pieces[0].laid.caretTexts {
+      for i in 0..<text.display.string.length {
+        let offset = text.display.toSource[i]
+        guard let rect = layout.caretRect(MDCaret(offset)) else { continue }
+        if let last, abs(last.midY - rect.midY) < 1 { #expect(rect.minX >= last.minX - 0.01) }
+        last = rect
+        let found = layout.caret(at: CGPoint(x: rect.minX + 0.01, y: rect.midY))
+        let again = layout.caretRect(found)
+        #expect(abs((again?.minX ?? 0) - rect.minX) < 0.02, "\(offset) \(found.offset)")
+      }
+    }
+  }
+
+  @Test func anInlineFormulasPlaceIsWhereItIsDrawn() throws {
+    let layout = BlockLayout(
+      MarkdownDocument(Self.mixed), width: 260, theme: body { $0 = .publication }, layout: nil, resources: Resources())
+    let start = (Self.mixed as NSString).range(of: "$x^2").location
+    let place = try #require(layout.rects(forAtom: start..<start + 9))
+    let drawn = layout.pieces[0].laid.items.compactMap { item -> CGRect? in
+      if case .math = item { item.bounds } else { nil }
+    }
+    #expect(drawn.count == 1 && abs(drawn[0].minX - place.minX) < 0.01 && abs(drawn[0].width - place.width) < 0.01)
+  }
+
+  @Test func aBalancedHeadingHasNoMoreLinesAndMoreEvenOnes() throws {
+    let source = "# The quick brown fox jumps over the lazy dog again and again today"
+    let widths = { (theme: MarkdownTheme) throws -> [CGFloat] in
+      let text = try #require(self.texts(self.layout(source, width: 300, theme)).first)
+      return text.lines.map { self.rightEdge($0, in: text) }
+    }
+    let full = try widths(testTheme)
+    let balanced = try widths(theme { $0.headings = [.publicationHeading] })
+    #expect(balanced.count == full.count && full.count > 1)
+    #expect(balanced.max()! - balanced.min()! < full.max()! - full.min()!)
+  }
+
+  @Test func givenSpaceReplacesAParagraphsOwn() {
+    let source = "one\n\ntwo\n\n# three\n\nfour\n\n```\ncode\n```"
+    let theme = body {
+      $0.spaceBeforeEms = 0
+      $0.spaceAfterEms = 2
+    }
+    let em = CGFloat(theme.metrics.bodySize)
+    let gaps = { (frames: [CGRect]) in zip(frames, frames.dropFirst()).map { $1.minY - $0.maxY } }
+    let found = gaps(layout(source, width: 300, theme).blockFrames)
+    let headingBottom = CGFloat(theme.metrics.headingMargins[0][1])
+    for (gap, expected) in zip(found, [2 * em, 2 * em, headingBottom, 2 * em]) { #expect(abs(gap - expected) < 0.01) }
+    let edited = BlockLayout(MarkdownDocument(source), width: 300, theme: theme, layout: nil, resources: Resources())
+    #expect(zip(gaps(edited.blockFrames), found).allSatisfy { abs($0 - $1) < 0.01 })
+  }
+
+  @Test func listAndQuoteParagraphsHaveTheirOwnStyle() throws {
+    let theme = theme {
+      $0.list.alignment = .right
+      $0.quote.lineHeight = 3
+    }
+    let layout = layout("body\n\n- item\n\n> quote", width: 300, theme)
+    let found = texts(layout)
+    #expect(found[0].lines[0].origin.x == 0)
+    #expect(abs(rightEdge(found[1].lines[0], in: found[1]) - 300) < 0.01)
+    #expect(abs(found[2].lines[0].height - 3 * CGFloat(theme.metrics.bodySize)) < 0.01)
+  }
+
+  @Test func aFigureAndADisplayFormulaStayCentred() throws {
+    let layout = layout("![](a.png)\n\n前文 $$x+y$$ 后文", width: 300, body { $0 = .publication })
+    let image = try #require(layout.images.first)
+    #expect(abs(image.frame.midX - 150) < 0.01)
+    let formula = try #require(
+      layout.laid.items.first { if case .math = $0 { true } else { false } })
+    #expect(abs(formula.bounds.midX - 150) < 0.01)
+  }
+
+  @Test func rightToLeftTextIsNotStretched() throws {
+    let source = String(repeating: "שלום עולם ", count: 12)
+    let plain = try #require(texts(layout(source, width: 200, testTheme)).first)
+    let styled = try #require(
+      texts(
+        layout(
+          source, width: 200,
+          body {
+            $0 = .publication
+            $0.lineBreaking = .lineByLine
+          })
+      ).first)
+    #expect(plain.lines.map(\.range) == styled.lines.map(\.range))
+    #expect(plain.lines.map(\.painted.width) == styled.lines.map(\.painted.width))
+  }
+
+  @Test func withoutAWidthNothingIsWrappedOrStretched() throws {
+    let layout = layout(Self.mixed, width: nil, body { $0 = .publication })
+    let text = try #require(texts(layout).first)
+    #expect(text.lines.count == 1)
+    #expect(text.lines[0].origin.x == 0)
+  }
+
+  @Test func anEditLaysOutAsAnew() {
+    let theme = theme { $0 = .publication }
+    let source = "# 标题\n\n" + Self.mixed + "\n\n- 列表项，一二三四五六七八九十\n\n> 引用"
+    let at = (source as NSString).range(of: "排版").location
+    let next = (source as NSString).replacingCharacters(in: NSRange(location: at, length: 0), with: "新")
+    let edited = BlockLayout(MarkdownDocument(source), width: 240, theme: theme, layout: nil, resources: Resources())
+    edited.update(to: MarkdownDocument(next), replacing: at..<at, delta: 1)
+    let anew = BlockLayout(MarkdownDocument(next), width: 240, theme: theme, layout: nil, resources: Resources())
+    #expect(edited.blockFrames == anew.blockFrames)
+    let ranges = { (l: BlockLayout) in l.pieces.flatMap { $0.laid.caretTexts.flatMap { $0.lines.map(\.range) } } }
+    #expect(ranges(edited) == ranges(anew))
+  }
+}

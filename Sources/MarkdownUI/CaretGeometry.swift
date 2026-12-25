@@ -68,7 +68,7 @@ extension TextBlock {
 
   func x(_ j: Int, line k: Int) -> CGFloat {
     let l = lines[k]
-    return l.origin.x + CTLineGetOffsetForStringIndex(l.line, j, nil)
+    return l.origin.x + l.painted.x(at: j)
   }
 
   /// the caret's box at a display index on line k: as tall as the font there, on the line's baseline
@@ -86,8 +86,7 @@ extension TextBlock {
   /// the caret place nearest a point on line k
   func hit(_ p: CGPoint, line k: Int) -> MDCaret {
     let l = lines[k]
-    var j = CTLineGetStringIndexForPosition(l.line, CGPoint(x: p.x - l.origin.x, y: 0))
-    if j == kCFNotFound { j = l.range.location }
+    var j = l.painted.index(at: p.x - l.origin.x) ?? l.range.location
     j = min(max(j, l.range.location), lineEnd(k))
     let bx = x(j, line: k)
     // left of the boundary: the end of the character before it (its right half was hit)
@@ -217,12 +216,11 @@ extension BlockLayout {
     for t in pieces[i].laid.caretTexts {
       let local = CGPoint(x: p.x + sx(i, t), y: p.y - tops[i])
       for l in t.lines where local.y >= l.top && local.y <= l.top + l.height {
-        for run in CTLineGetGlyphRuns(l.line) as! [CTRun] {
-          let attrs = CTRunGetAttributes(run) as NSDictionary
-          guard let a = attrs[Attr.atom] as? AtomBox else { continue }
+        for (place, value) in l.painted.runs(with: Attr.atom) {
+          guard let a = value as? AtomBox else { continue }
           if case .spacer = a.content { continue }
-          let j = CTRunGetStringRange(run).location
-          let x0 = l.origin.x + CTLineGetOffsetForStringIndex(l.line, j, nil)
+          let j = place.location
+          let x0 = l.origin.x + l.painted.x(at: j)
           guard local.x >= x0, local.x <= x0 + a.width else { continue }
           let d = shifts[i]
           return (t.display.toSource[j] + d)..<(t.display.sourceEnds[j] + d)
@@ -240,12 +238,11 @@ extension BlockLayout {
     for t in pieces[i].laid.caretTexts where !t.display.links.isEmpty {
       let local = CGPoint(x: p.x + sx(i, t), y: p.y - tops[i])
       for l in t.lines where local.y >= l.top && local.y <= l.top + l.height {
-        var j = CTLineGetStringIndexForPosition(l.line, CGPoint(x: local.x - l.origin.x, y: 0))
-        guard j != kCFNotFound else { continue }
+        guard var j = l.painted.index(at: local.x - l.origin.x) else { continue }
         // the boundary nearest the point: the character under it is the one before when the point is left of it
-        if local.x < l.origin.x + CTLineGetOffsetForStringIndex(l.line, j, nil) { j -= 1 }
+        if local.x < l.origin.x + l.painted.x(at: j) { j -= 1 }
         guard j >= l.range.location, j < l.range.location + l.range.length, j < t.display.toSource.count,
-          local.x <= l.origin.x + CTLineGetOffsetForStringIndex(l.line, j + 1, nil),
+          local.x <= l.origin.x + l.painted.x(at: j + 1),
           let link = t.display.links.first(where: { NSLocationInRange(j, $0.0) })
         else { continue }
         return (t.display.toSource[j] + shifts[i], link.1)
@@ -260,12 +257,11 @@ extension BlockLayout {
     let d = shifts[i]
     for t in pieces[i].laid.caretTexts {
       for l in t.lines {
-        for run in CTLineGetGlyphRuns(l.line) as! [CTRun] {
-          let attrs = CTRunGetAttributes(run) as NSDictionary
-          guard let a = attrs[Attr.atom] as? AtomBox else { continue }
-          let j = CTRunGetStringRange(run).location
+        for (place, value) in l.painted.runs(with: Attr.atom) {
+          guard let a = value as? AtomBox else { continue }
+          let j = place.location
           guard t.display.toSource[j] + d == range.lowerBound else { continue }
-          let x0 = l.origin.x + CTLineGetOffsetForStringIndex(l.line, j, nil)
+          let x0 = l.origin.x + l.painted.x(at: j)
           return CGRect(
             x: x0 - sx(i, t), y: tops[i] + l.origin.y - a.ascent, width: a.width, height: a.ascent + a.descent)
         }
@@ -289,14 +285,12 @@ extension BlockLayout {
         for l in t.lines {
           var x0 = CGFloat.infinity
           var x1 = -CGFloat.infinity
-          for run in CTLineGetGlyphRuns(l.line) as! [CTRun] {
-            guard (CTRunGetAttributes(run) as NSDictionary)[Attr.underline] is Ink else { continue }
-            let r = CTRunGetStringRange(run)
+          for (r, _) in l.painted.runs(with: Attr.underline) {
             let s = max(r.location, ja)
             let e = min(r.location + r.length, jb)
             guard s < e else { continue }
-            let p0 = CTLineGetOffsetForStringIndex(l.line, s, nil)
-            let p1 = CTLineGetOffsetForStringIndex(l.line, e, nil)
+            let p0 = l.painted.x(at: s)
+            let p1 = l.painted.x(at: e)
             x0 = min(x0, p0, p1)
             x1 = max(x1, p0, p1)
           }
@@ -317,13 +311,12 @@ extension BlockLayout {
     guard let i = pieceIndex(range.lowerBound) else { return nil }
     for t in pieces[i].laid.caretTexts {
       for l in t.lines {
-        for run in CTLineGetGlyphRuns(l.line) as! [CTRun] {
-          guard let a = (CTRunGetAttributes(run) as NSDictionary)[Attr.atom] as? AtomBox, case .ref(let r) = a.content
-          else { continue }
-          let j = CTRunGetStringRange(run).location
+        for (place, value) in l.painted.runs(with: Attr.atom) {
+          guard let a = value as? AtomBox, case .ref(let r) = a.content else { continue }
+          let j = place.location
           guard t.display.toSource[j] + shifts[i] == range.lowerBound else { continue }
           guard r.solidOnHover else { return nil }
-          let x0 = l.origin.x + CTLineGetOffsetForStringIndex(l.line, j, nil) - sx(i, t)
+          let x0 = l.origin.x + l.painted.x(at: j) - sx(i, t)
           return CGRect(x: x0 + 2, y: tops[i] + l.origin.y + r.descent - 1, width: r.width - 4, height: 1)
         }
       }
