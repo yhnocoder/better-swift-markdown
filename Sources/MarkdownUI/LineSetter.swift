@@ -1,6 +1,7 @@
 import CoreGraphics
 import CoreText
 import Foundation
+import TypesetCore
 
 enum LineBreaks {
   case fitting
@@ -8,9 +9,15 @@ enum LineBreaks {
   case given([Int])
 }
 
+struct LineStart: Hashable, Sendable, Codable {
+  var character = 0
+  var previousLine: LineEnding?
+}
+
 struct SetLine {
   let painted: PaintedLine
   let range: NSRange
+  let ending: LineEnding?
   let indent: CGFloat
   let width: CGFloat
   let hang: CGFloat
@@ -23,6 +30,11 @@ struct LineSetter {
   let fontSize: CGFloat
   let limit: CGFloat?
   let breaks: LineBreaks
+  var start = LineStart()
+
+  private func indent(ofLine line: Int) -> CGFloat {
+    setting.indent(ofLine: start.character == 0 ? line : line + 1)
+  }
 
   func lines() -> [SetLine] {
     if case .fitting = breaks, limit.map({ $0 > 1 }) ?? true, setting.breaksAtSegments || setting.justifies {
@@ -40,7 +52,7 @@ struct LineSetter {
       let isLast = NSMaxRange(range) == string.length || s.isNewline(at: NSMaxRange(range) - 1)
       out.append(
         SetLine(
-          painted: PaintedLine(line), range: range, indent: setting.indent(ofLine: out.count),
+          painted: PaintedLine(line), range: range, ending: nil, indent: indent(ofLine: out.count),
           width: Self.visibleWidth(line), hang: 0, alignment: setting.alignment(ofLastLine: isLast)))
     }
     return out
@@ -59,7 +71,7 @@ struct LineSetter {
       case .given(let lengths): return line < lengths.count ? lengths[line] : n - start
       case .fitting:
         guard let limit else { return lengthToNewline(from: start) }
-        return CTTypesetterSuggestLineBreak(typesetter, start, Double(limit - setting.indent(ofLine: line)))
+        return CTTypesetterSuggestLineBreak(typesetter, start, Double(limit - indent(ofLine: line)))
       }
     }
     func lengthKeepingWords(from start: Int, line: Int) -> Int {
@@ -68,7 +80,7 @@ struct LineSetter {
       return max(length(from: start, line: line), Self.wordEnd(s, from: start, n) - start)
     }
     var out: [NSRange] = []
-    var start = 0
+    var start = self.start.character
     while start < n {
       let range = NSRange(location: start, length: max(1, lengthKeepingWords(from: start, line: out.count)))
       out.append(range)
@@ -92,14 +104,15 @@ struct LineSetter {
   private struct BrokenLine {
     let characters: Range<Int>
     let visible: Range<Int>
-    let isHyphenated: Bool
+    let ending: LineEnding
     let isLast: Bool
+    var isHyphenated: Bool { ending.isHyphenated }
   }
 
   private func spacedLines() -> [SetLine] {
     let text = SpacedText(string, tightensPunctuation: setting.tightensPunctuation)
     let places = LineBreakPlaces(text, setting: setting, fontSize: fontSize)
-    let width = { (line: Int) in (limit ?? .infinity) - setting.indent(ofLine: line) }
+    let width = { (line: Int) in (limit ?? .infinity) - indent(ofLine: line) }
     let broken = setting.breaksAtSegments ? segmentLines(places, width) : naturallyBrokenLines(text, places)
     let hangs = broken.map { $0.isHyphenated ? 0 : places.hang(ofLineEndingWith: $0.visible) }
     let hyphens = broken.map { $0.isHyphenated ? Hyphenation.hyphen(after: $0.characters.upperBound, in: text) : nil }
@@ -144,7 +157,7 @@ struct LineSetter {
         visibleWidth += hyphen.width
       }
       return SetLine(
-        painted: painted, range: text.range(of: characters), indent: setting.indent(ofLine: i),
+        painted: painted, range: text.range(of: characters), ending: broken[i].ending, indent: indent(ofLine: i),
         width: visibleWidth - hangs[i], hang: hangs[i], alignment: alignments[i])
     }
   }
@@ -163,16 +176,20 @@ struct LineSetter {
 
   private func segmentLines(_ places: LineBreakPlaces, _ width: @escaping (Int) -> CGFloat) -> [BrokenLine] {
     var out: [BrokenLine] = []
-    for section in places.sections {
+    let first = places.text.character(at: start.character)
+    let startsInsideSection = first > 0 && !places.text.characters[first - 1].isNewline
+    for section in places.sections(from: first) {
       var start = section.characters.lowerBound
+      let previous = out.isEmpty && startsInsideSection ? self.start.previousLine : nil
       let lines =
         limit == nil
-        ? [(section.characters.upperBound, false)] : places.lines(in: section, firstLine: out.count, width: width)
-      for (end, isHyphenated) in lines {
+        ? [(section.characters.upperBound, LineEnding(fitness: .normal))]
+        : places.lines(in: section, firstLine: out.count, after: previous, width: width)
+      for (end, ending) in lines {
         let characters = start..<end
         out.append(
           BrokenLine(
-            characters: characters, visible: start..<places.visibleEnd(characters), isHyphenated: isHyphenated,
+            characters: characters, visible: start..<places.visibleEnd(characters), ending: ending,
             isLast: end == section.characters.upperBound))
         start = end
       }
@@ -184,7 +201,8 @@ struct LineSetter {
     naturalRanges(CTTypesetterCreateWithAttributedString(string)).map { range in
       let characters = text.character(at: range.location)..<text.character(at: NSMaxRange(range))
       return BrokenLine(
-        characters: characters, visible: characters.lowerBound..<places.visibleEnd(characters), isHyphenated: false,
+        characters: characters, visible: characters.lowerBound..<places.visibleEnd(characters),
+        ending: LineEnding(fitness: .normal),
         isLast: characters.upperBound == text.characters.count
           || text.characters[characters.upperBound - 1].isNewline)
     }

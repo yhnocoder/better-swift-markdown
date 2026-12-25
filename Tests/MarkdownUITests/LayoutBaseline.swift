@@ -450,6 +450,9 @@ struct BaselineDump {
       case .clip(let r, let inner):
         add("\(indent)clip \(Self.r(r))")
         items(inner, runs: runs, indent: indent + "  ")
+      case .group(let space, let inner):
+        add("\(indent)group \(Self.p(space.origin)) \(Self.n(space.scale)) \(space.isRepeated)")
+        items(inner, runs: runs, indent: indent + "  ")
       case .image(let s): add("\(indent)image \(slot(s))")
       case .figure(let f, let r):
         add("\(indent)figure \(Self.r(r)) \(Self.s(f.image)) \(Self.n(f.captionX)) \(Self.n(f.captionTop))")

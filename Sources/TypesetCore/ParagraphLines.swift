@@ -34,11 +34,11 @@ public struct LineMeasure: Sendable, Equatable {
   }
 }
 
-public enum LineFitness: Int, Sendable, Equatable {
+public enum LineFitness: Int, Sendable, Equatable, Codable {
   case normal, loose, veryLoose
 }
 
-public struct LineEnding: Sendable, Hashable {
+public struct LineEnding: Sendable, Hashable, Codable {
   public var fitness: LineFitness
   public var isHyphenated: Bool
 

@@ -70,11 +70,29 @@ final class AtomBox: @unchecked Sendable {
   /// above and below the baseline
   let ascent: CGFloat
   let descent: CGFloat
-  init(_ content: Content, width: CGFloat, ascent: CGFloat, descent: CGFloat) {
+  let scale: CGFloat
+  let fit: RowFit
+
+  init(
+    _ content: Content, width: CGFloat, ascent: CGFloat, descent: CGFloat, scale: CGFloat = 1, fit: RowFit = .natural
+  ) {
     self.content = content
     self.width = width
     self.ascent = ascent
     self.descent = descent
+    self.scale = scale
+    self.fit = fit
+  }
+
+  func scaled(by s: CGFloat, fit: RowFit) -> AtomBox {
+    let isSizedByItsFont = if case .math = content { true } else { false }
+    let content: Content =
+      if case .math(let picture, let size) = content { .math(picture, size: size * s) } else { content }
+    let box = AtomBox(
+      content, width: width * s, ascent: ascent * s, descent: descent * s, scale: isSizedByItsFont ? 1 : scale * s,
+      fit: fit)
+    box.center = center
+    return box
   }
 }
 
@@ -86,12 +104,17 @@ final class WidthDependentAtom: @unchecked Sendable {
   let content: Content
   init(_ content: Content) { self.content = content }
 
-  func atom(in width: CGFloat?, shareOf body: CGFloat?) -> AtomBox {
+  func atom(in width: CGFloat?, shareOf body: CGFloat?, limits: ImageLimits?) -> AtomBox {
     switch content {
-    case .image(let i): i.atom(in: width, shareOf: body)
+    case .image(let i): i.atom(in: width, shareOf: body, limits: limits)
     case .annot(let a): a.atom(in: width, shareOf: body)
     }
   }
+}
+
+struct ImageLimits {
+  let height: CGFloat
+  let minimumScale: CGFloat
 }
 
 struct WidthDependentImage {
@@ -104,25 +127,48 @@ struct WidthDependentImage {
   let captionGap: (CGFloat, CGFloat)
   let margin: CGFloat
   let middleAboveBaseline: CGFloat
+  var maximumSize: CGSize?
 
-  func atom(in width: CGFloat?, shareOf body: CGFloat?) -> AtomBox {
+  private static let shrinkingPasses = 8
+
+  func atom(in width: CGFloat?, shareOf body: CGFloat?, limits: ImageLimits? = nil) -> AtomBox {
     let isNarrowed = image.width != nil
-    let preferred = image.width.map { CGFloat($0) * (body ?? 0) } ?? natural.width
-    let w = min(preferred, width ?? preferred)
+    var preferred = image.width.map { CGFloat($0) * (body ?? 0) } ?? natural.width
+    if let maximumSize {
+      preferred = min(preferred, maximumSize.width, maximumSize.height * natural.width / natural.height)
+    }
+    let widest = min(preferred, width ?? preferred)
+    let largest = figure(imageWidth: widest, in: width, isNarrowed: isNarrowed)
+    guard let limits, let width else { return atom(largest, fit: .natural) }
+    let room = limits.height - 2 * margin
+    guard largest.height > room else { return atom(largest, fit: .natural) }
+    var figure = largest
+    for _ in 0..<Self.shrinkingPasses where figure.height > room {
+      let besideImage = figure.height - figure.image.height
+      let height = max(0, min(room - besideImage, figure.image.height * 0.99))
+      figure = self.figure(imageWidth: height * natural.width / natural.height, in: width, isNarrowed: isNarrowed)
+    }
+    if figure.height <= room, figure.image.width >= widest * limits.minimumScale { return atom(figure, fit: .shrunk) }
+    let least = self.figure(imageWidth: widest * limits.minimumScale, in: width, isNarrowed: isNarrowed)
+    let needed = CGSize(width: least.width, height: least.height + 2 * margin)
+    return atom(figure, fit: .tooLarge(needed))
+  }
+
+  private func figure(imageWidth w: CGFloat, in width: CGFloat?, isNarrowed: Bool) -> FigureBox {
     let size = CGSize(width: w, height: w * natural.height / natural.width)
     guard let caption, let width else {
-      return atom(FigureBox(image: size, caption: nil, captionX: 0, captionGap: (0, 0)))
+      return FigureBox(image: size, caption: nil, captionX: 0, captionGap: (0, 0))
     }
     let captionWidth = isNarrowed ? width : w
     let text = BoxText(
       caption.laid(in: captionWidth).string, width: captionWidth, lineHeight: captionLineHeight, strut: captionStrut,
       center: true)
-    return atom(FigureBox(image: size, caption: text, captionX: (w - captionWidth) / 2, captionGap: captionGap))
+    return FigureBox(image: size, caption: text, captionX: (w - captionWidth) / 2, captionGap: captionGap)
   }
 
-  private func atom(_ figure: FigureBox) -> AtomBox {
+  private func atom(_ figure: FigureBox, fit: RowFit) -> AtomBox {
     InlineBuilder.imageAtom(
-      image, nth: nth, figure, broken: false, margin: margin, middleAboveBaseline: middleAboveBaseline)
+      image, nth: nth, figure, broken: false, margin: margin, middleAboveBaseline: middleAboveBaseline, fit: fit)
   }
 }
 
@@ -161,9 +207,11 @@ struct DisplayText {
 
   func laid(in width: CGFloat?) -> DisplayText { laid(in: width, shareOf: width) }
 
-  func laid(in width: CGFloat?, shareOf body: CGFloat?) -> DisplayText {
+  func laid(in width: CGFloat?, shareOf body: CGFloat?, limits: ImageLimits? = nil) -> DisplayText {
     guard dependsOnWidth else { return self }
-    var out = replacing(Attr.widthDependentAtom) { (p: WidthDependentAtom, _) in p.atom(in: width, shareOf: body) }
+    var out = replacing(Attr.widthDependentAtom) { (p: WidthDependentAtom, _) in
+      p.atom(in: width, shareOf: body, limits: limits)
+    }
     out.dependsOnWidth = false
     return out
   }
@@ -171,6 +219,21 @@ struct DisplayText {
   func fittingDisplayFormulas(widthAt: (_ location: Int) -> CGFloat) -> DisplayText {
     guard holdsDisplayFormula else { return self }
     return replacing(Attr.displayFormula) { (formula: SizedFormula, location) in formula.atom(in: widthAt(location)) }
+  }
+
+  func fittingAtoms(_ fitted: (AtomBox, _ location: Int) -> AtomBox) -> DisplayText {
+    replacing(Attr.atom, with: fitted)
+  }
+
+  var holdsAtoms: Bool {
+    var found = false
+    string.enumerateAttribute(Attr.atom, in: NSRange(location: 0, length: string.length)) { value, _, stop in
+      if value != nil {
+        found = true
+        stop.pointee = true
+      }
+    }
+    return found
   }
 
   private func replacing<Source>(_ key: NSAttributedString.Key, with atom: (Source, _ location: Int) -> AtomBox)
@@ -719,13 +782,13 @@ struct InlineBuilder {
 
   static func imageAtom(
     _ img: MDImage, nth: Int, _ figure: FigureBox, broken: Bool, margin: CGFloat,
-    middleAboveBaseline: CGFloat
+    middleAboveBaseline: CGFloat, fit: RowFit = .natural
   ) -> AtomBox {
     let half = figure.height / 2 + margin
     return AtomBox(
       .image(src: img.src, nth: nth, figure: figure, broken: broken, frame: img.frame, loops: img.loops),
       width: figure.width, ascent: half + middleAboveBaseline,
-      descent: max(0, half - middleAboveBaseline))
+      descent: max(0, half - middleAboveBaseline), fit: fit)
   }
 
   /// {text|note}: an inline block, the annotated text on one line under (over) a rail with the note

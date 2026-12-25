@@ -126,6 +126,7 @@ enum Item {
   case header(CGRect, radius: CGFloat, Ink)
   /// items drawn clipped to a rect (a code block or table wider than the body)
   case clip(CGRect, [Item])
+  indirect case group(LocalSpace, [Item])
   case image(MarkdownImageSlot)
   /// an image's caption, or a broken image's box, in the figure's frame
   case figure(FigureBox, CGRect)
@@ -146,6 +147,7 @@ enum Item {
     case .fill(let r, _, _), .stroke(let r, _, _, _), .checkbox(let r, _, _), .header(let r, _, _), .clip(let r, _): r
     case .line(let a, let b, _, let w):
       CGRect(x: min(a.x, b.x), y: min(a.y, b.y), width: abs(a.x - b.x), height: abs(a.y - b.y)).insetBy(dx: -w, dy: -w)
+    case .group(let space, let inner): space.toOuter(inner.reduce(CGRect.null) { $0.union($1.bounds) })
     case .image(let s): s.frame
     case .bullet(let r, _, _): r
     case .diagram(_, _, let r): r

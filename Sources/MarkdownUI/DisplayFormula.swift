@@ -1,10 +1,5 @@
 import CoreGraphics
 
-enum Overflow {
-  case allow
-  case fit
-}
-
 struct DisplayFormula {
   let latex: String
   let typesetter: MathTypesetter

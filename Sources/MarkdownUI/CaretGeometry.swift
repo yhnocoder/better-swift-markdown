@@ -200,16 +200,7 @@ extension LaidItems {
   /// The text the caret moves through, in reading order
   var caretTexts: [TextBlock] {
     var out: [TextBlock] = []
-    func scan(_ list: [Item]) {
-      for item in list {
-        switch item {
-        case .text(let t) where t.caret: out.append(t)
-        case .clip(_, let inner): scan(inner)
-        default: break
-        }
-      }
-    }
-    scan(items)
+    items.forEach(in: LocalSpace()) { item, _ in if case .text(let t) = item, t.caret { out.append(t) } }
     return out
   }
 }

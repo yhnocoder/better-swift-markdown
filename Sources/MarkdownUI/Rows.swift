@@ -469,6 +469,9 @@ extension Item {
     case .checkbox(let r, let checked, let radius): return .checkbox(m(r), checked: checked, radius: radius)
     case .header(let r, let radius, let c): return .header(m(r), radius: radius, c)
     case .clip(let r, let inner): return .clip(m(r), inner.map { $0.moved(by: dy) })
+    case .group(var space, let inner):
+      space.origin = m(space.origin)
+      return .group(space, inner)
     case .image(let s): return .image(s.moved(by: dy))
     case .diagram(let paths, let texts, let r): return .diagram(paths, texts, m(r))
     case .figure(let f, let r): return .figure(f, m(r))

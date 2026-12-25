@@ -54,10 +54,10 @@ struct LineBreakPlaces {
     return ends
   }
 
-  var sections: [Section] {
+  func sections(from first: Int) -> [Section] {
     var out: [Section] = []
-    var start = 0
-    for (i, c) in text.characters.enumerated() where c.isNewline || i == text.characters.count - 1 {
+    var start = first
+    for (i, c) in text.characters.enumerated().dropFirst(first) where c.isNewline || i == text.characters.count - 1 {
       out.append(Section(characters: start..<i + 1, visible: start..<visibleEnd(start..<i + 1)))
       start = i + 1
     }
@@ -88,8 +88,9 @@ struct LineBreakPlaces {
     tabs[tabs.partitioningIndex { $0 >= r.lowerBound }..<tabs.partitioningIndex { $0 >= r.upperBound }]
   }
 
-  func lines(in section: Section, firstLine: Int, width: @escaping (Int) -> CGFloat) -> [(end: Int, isHyphenated: Bool)]
-  {
+  func lines(
+    in section: Section, firstLine: Int, after previous: LineEnding?, width: @escaping (Int) -> CGFloat
+  ) -> [(end: Int, ending: LineEnding)] {
     let narrowest = min(width(firstLine), width(firstLine + 1))
     let places = places(in: section, narrowestLine: narrowest)
     let segments = segments(section, places)
@@ -99,12 +100,9 @@ struct LineBreakPlaces {
       return measure(start(r.lowerBound)..<last.end, kind: last.kind)
     }
     let lines = ParagraphLines(
-      segments, goal: goal, measuredBy: tabs(in: section.characters).isEmpty ? nil : measureLine
+      segments, goal: goal, after: previous, measuredBy: tabs(in: section.characters).isEmpty ? nil : measureLine
     ) { Double(width(firstLine + $0)) }.lines
-    return lines.map { line in
-      let place = places[line.segments.upperBound - 1]
-      return (place.end, place.kind == .hyphen)
-    }
+    return lines.map { (places[$0.segments.upperBound - 1].end, $0.ending) }
   }
 
   private var goal: LineGoal {

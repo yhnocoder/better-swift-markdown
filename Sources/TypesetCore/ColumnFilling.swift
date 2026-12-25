@@ -102,7 +102,7 @@ public struct ColumnFiller {
         var broken: [KeepRule] = []
         if let next {
           if row.isKeptWithNext { broken.append(.keepTogether) }
-          let sectionEnds = next.role == .heading && row.role != .heading
+          let sectionEnds = next.role == .heading && row.role != .heading && row.linesNeededAfter == 0
           if linesStillNeeded > 0, !sectionEnds { broken.append(.headingWithBody) }
           if row.paragraph != nil, row.paragraph == next.paragraph,
             paragraphLines < linesBeforeBreak || linesLeftInParagraph(index) < linesAfterBreak
