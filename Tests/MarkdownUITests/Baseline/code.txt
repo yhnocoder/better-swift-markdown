@@ -1,0 +1,353 @@
+## code 332 full
+widest 839.488
+size 332,414.35
+blocks 0,0,332,21.6 0,27.85,332,142.25 0,180.1,332,78.5 0,268.6,332,78.5 0,357.1,332,57.25
+text 0,0,332,21.6 84.851 caret 0..12
+  map 0..12x12
+  line 0,15 0 21.6 "A paragraph."
+    12 84.851 SourceSerif4Roman-Regular 13.5 #211f1b:1
+fill 0,27.85,332,142.25 12 #f5f3ef:1
+clip 0,27.85,332,142.25
+  text 22,45.85,279.997,21.25 279.997 caret 24..60 scroller 0,27.85,332,142.25 484.488 24
+    map 24..60x36
+    line 22,60.85 45.85 21.25 "def step(self, batch):  # forward 前向"
+      3 22.5 JetBrainsMono-Regular_wght2580000 12.5 #9a3f22:1
+      1 7.5 JetBrainsMono-Regular 12.5 #211f1c:1
+      4 30 JetBrainsMono-Regular 12.5 #2e5d87:1
+      1 7.5 JetBrainsMono-Regular 12.5 #9a958c:1
+      4 30 JetBrainsMono-Regular 12.5 #7a4f9a:1
+      1 7.5 JetBrainsMono-Regular 12.5 #9a958c:1
+      6 44.999 JetBrainsMono-Regular 12.5 #211f1c:1
+      2 15 JetBrainsMono-Regular 12.5 #9a958c:1
+      2 15 JetBrainsMono-Regular 12.5 #211f1c:1
+      10 75 JetBrainsMono-Italic 12.5 #9a958a:1
+      2 25 PingFangSC-Regular 12.5 #9a958a:1
+  text 22,67.1,314.995,21.25 314.995 caret 61..100 scroller 0,27.85,332,142.25 484.488 24
+    map 61..62x1 61..62x1 61..62x1 61..100x39
+    line 22,82.1 67.1 21.25 "    if batch.size != 0 and batch.ids >= 1:"
+      4 30 JetBrainsMono-Regular 12.5 #211f1c:1
+      2 15 JetBrainsMono-Regular_wght2580000 12.5 #9a3f22:1
+      6 44.999 JetBrainsMono-Regular 12.5 #211f1c:1
+      1 7.5 JetBrainsMono-Regular 12.5 #9a958c:1
+      5 37.499 JetBrainsMono-Regular 12.5 #211f1c:1
+      2 15 JetBrainsMono-Regular_wght2580000 12.5 #9a3f23:1
+      1 7.5 JetBrainsMono-Regular 12.5 #211f1c:1
+      1 7.5 JetBrainsMono-Regular 12.5 #8a6416:1
+      1 7.5 JetBrainsMono-Regular 12.5 #211f1c:1
+      3 22.5 JetBrainsMono-Regular_wght2580000 12.5 #9a3f22:1
+      6 44.999 JetBrainsMono-Regular 12.5 #211f1c:1
+      1 7.5 JetBrainsMono-Regular 12.5 #9a958c:1
+      4 30 JetBrainsMono-Regular 12.5 #211f1c:1
+      2 15 JetBrainsMono-Regular_wght2580000 12.5 #9a3f23:1
+      1 7.5 JetBrainsMono-Regular 12.5 #211f1c:1
+      1 7.5 JetBrainsMono-Regular 12.5 #8a6416:1
+      1 7.5 JetBrainsMono-Regular 12.5 #9a958c:1
+  text 22,88.35,772.488,21.25 772.488 caret 101..198 scroller 0,27.85,332,142.25 484.488 24
+    map 101..102x1 101..102x1 101..102x1 101..103x2 102..103x1 102..103x1 102..198x96
+    line 22,103.35 88.35 21.25 "        return self.model(batch.ids, positions=batch.pos, a_long_argument_name=\"a long string literal\")"
+      8 59.999 JetBrainsMono-Regular 12.5 #211f1c:1
+      6 44.999 JetBrainsMono-Regular_wght2580000 12.5 #9a3f22:1
+      1 7.5 JetBrainsMono-Regular 12.5 #211f1c:1
+      4 30 JetBrainsMono-Regular 12.5 #7a4f9a:1
+      1 7.5 JetBrainsMono-Regular 12.5 #9a958c:1
+      5 37.499 JetBrainsMono-Regular 12.5 #2e5d87:1
+      1 7.5 JetBrainsMono-Regular 12.5 #9a958c:1
+      5 37.499 JetBrainsMono-Regular 12.5 #211f1c:1
+      1 7.5 JetBrainsMono-Regular 12.5 #9a958c:1
+      3 22.5 JetBrainsMono-Regular 12.5 #211f1c:1
+      1 7.5 JetBrainsMono-Regular 12.5 #9a958c:1
+      10 74.999 JetBrainsMono-Regular 12.5 #211f1c:1
+      1 7.5 JetBrainsMono-Regular_wght2580000 12.5 #9a3f23:1
+      5 37.499 JetBrainsMono-Regular 12.5 #211f1c:1
+      1 7.5 JetBrainsMono-Regular 12.5 #9a958c:1
+      3 22.5 JetBrainsMono-Regular 12.5 #211f1c:1
+      1 7.5 JetBrainsMono-Regular 12.5 #9a958c:1
+      21 157.498 JetBrainsMono-Regular 12.5 #211f1c:1
+      1 7.5 JetBrainsMono-Regular_wght2580000 12.5 #9a3f23:1
+      23 172.497 JetBrainsMono-Regular 12.5 #4a7536:1
+      1 7.5 JetBrainsMono-Regular 12.5 #9a958c:1
+  text 22,109.6,288,21.25 0 caret 199..199 scroller 0,27.85,332,142.25 484.488 24
+    map 
+    line 22,124.6 109.6 21.25 ""
+  text 22,130.85,82.499,21.25 82.499 caret 200..209 scroller 0,27.85,332,142.25 484.488 24
+    map 200..206x6 205..206x1 205..209x4
+    line 22,145.85 130.85 21.25 "    x   = 1"
+      8 59.999 JetBrainsMono-Regular 12.5 #211f1c:1
+      1 7.5 JetBrainsMono-Regular_wght2580000 12.5 #9a3f23:1
+      1 7.5 JetBrainsMono-Regular 12.5 #211f1c:1
+      1 7.5 JetBrainsMono-Regular 12.5 #8a6416:1
+fill 0,180.1,332,78.5 12 #f5f3ef:1
+clip 0,180.1,332,78.5
+  text 22,198.1,817.488,21.25 817.488 caret 219..328 scroller 0,180.1,332,78.5 529.488 219
+    map 219..328x109
+    line 22,213.1 198.1 21.25 "plain code => with -> ligatures, and a line that is much wider than its panel is, so that it wraps or scrolls"
+      109 817.488 JetBrainsMono-Regular 12.5 #211f1c:1
+  text 22,219.35,74.5,21.25 74.5 caret 329..336 scroller 0,180.1,332,78.5 529.488 219
+    map 329..336x7
+    line 22,234.35 219.35 21.25 "中文代码 👍"
+      4 50 PingFangSC-Regular 12.5 #211f1c:1
+      1 7.5 JetBrainsMono-Regular 12.5 #211f1c:1
+      2 17 AppleColorEmoji 12.5 #211f1c:1
+fill 0,268.6,332,78.5 12 #f5f3ef:1
+clip 0,268.6,332,78.5
+  text 22,286.6,97.499,21.25 97.499 caret 342..359 scroller 0,268.6,332,78.5 0 346
+    map 346..359x13
+    line 22,301.6 286.6 21.25 "indented code"
+      13 97.499 JetBrainsMono-Regular 12.5 #211f1c:1
+  text 22,307.85,52.499,21.25 52.499 caret 360..371 scroller 0,268.6,332,78.5 0 346
+    map 364..371x7
+    line 22,322.85 307.85 21.25 "  block"
+      7 52.499 JetBrainsMono-Regular 12.5 #211f1c:1
+fill 0,357.1,332,57.25 12 #f5f3ef:1
+clip 0,357.1,332,57.25
+  text 22,375.1,89.999,21.25 89.999 caret 381..393 scroller 0,357.1,332,57.25 0 381
+    map 381..393x12
+    line 22,390.1 375.1 21.25 "fn main() {}"
+      12 89.999 JetBrainsMono-Regular 12.5 #211f1c:1
+## code 332 plain
+widest 794.488
+size 332,456.85
+blocks 0,0,332,21.6 0,27.85,332,142.25 0,180.1,332,121 0,311.1,332,78.5 0,399.6,332,57.25
+text 0,0,332,21.6 83.651 caret 0..12
+  map 0..12x12
+  line 0,15 0 21.6 "A paragraph."
+    12 83.651 SourceSerif4Roman-Regular 13.5 #211f1b:1
+fill 0,27.85,332,142.25 12 #f5f3ef:1
+clip 0,27.85,332,142.25
+  text 22,45.85,279.996,21.25 279.996 caret 24..60 scroller 0,27.85,332,142.25 484.488 24
+    map 24..60x36
+    line 22,60.85 45.85 21.25 "def step(self, batch):  # forward 前向"
+      3 22.5 JetBrainsMono-Regular 12.5 #9a3f22:1
+      1 7.5 JetBrainsMono-Regular 12.5 #211f1c:1
+      4 30 JetBrainsMono-Regular 12.5 #2e5d87:1
+      1 7.5 JetBrainsMono-Regular 12.5 #9a958c:1
+      4 30 JetBrainsMono-Regular 12.5 #7a4f9a:1
+      1 7.5 JetBrainsMono-Regular 12.5 #9a958c:1
+      6 44.999 JetBrainsMono-Regular 12.5 #211f1c:1
+      2 15 JetBrainsMono-Regular 12.5 #9a958c:1
+      2 15 JetBrainsMono-Regular 12.5 #211f1c:1
+      10 74.999 JetBrainsMono-Regular 12.5 #9a958a:1
+      2 25 PingFangSC-Regular 12.5 #9a958a:1
+  text 22,67.1,314.995,21.25 314.995 caret 61..100 scroller 0,27.85,332,142.25 484.488 24
+    map 61..62x1 61..62x1 61..62x1 61..100x39
+    line 22,82.1 67.1 21.25 "    if batch.size != 0 and batch.ids >= 1:"
+      4 30 JetBrainsMono-Regular 12.5 #211f1c:1
+      2 15 JetBrainsMono-Regular 12.5 #9a3f22:1
+      6 44.999 JetBrainsMono-Regular 12.5 #211f1c:1
+      1 7.5 JetBrainsMono-Regular 12.5 #9a958c:1
+      5 37.499 JetBrainsMono-Regular 12.5 #211f1c:1
+      2 15 JetBrainsMono-Regular 12.5 #9a3f23:1
+      1 7.5 JetBrainsMono-Regular 12.5 #211f1c:1
+      1 7.5 JetBrainsMono-Regular 12.5 #8a6416:1
+      1 7.5 JetBrainsMono-Regular 12.5 #211f1c:1
+      3 22.5 JetBrainsMono-Regular 12.5 #9a3f22:1
+      6 44.999 JetBrainsMono-Regular 12.5 #211f1c:1
+      1 7.5 JetBrainsMono-Regular 12.5 #9a958c:1
+      4 30 JetBrainsMono-Regular 12.5 #211f1c:1
+      2 15 JetBrainsMono-Regular 12.5 #9a3f23:1
+      1 7.5 JetBrainsMono-Regular 12.5 #211f1c:1
+      1 7.5 JetBrainsMono-Regular 12.5 #8a6416:1
+      1 7.5 JetBrainsMono-Regular 12.5 #9a958c:1
+  text 22,88.35,772.488,21.25 772.488 caret 101..198 scroller 0,27.85,332,142.25 484.488 24
+    map 101..102x1 101..102x1 101..102x1 101..103x2 102..103x1 102..103x1 102..198x96
+    line 22,103.35 88.35 21.25 "        return self.model(batch.ids, positions=batch.pos, a_long_argument_name=\"a long string literal\")"
+      8 59.999 JetBrainsMono-Regular 12.5 #211f1c:1
+      6 44.999 JetBrainsMono-Regular 12.5 #9a3f22:1
+      1 7.5 JetBrainsMono-Regular 12.5 #211f1c:1
+      4 30 JetBrainsMono-Regular 12.5 #7a4f9a:1
+      1 7.5 JetBrainsMono-Regular 12.5 #9a958c:1
+      5 37.499 JetBrainsMono-Regular 12.5 #2e5d87:1
+      1 7.5 JetBrainsMono-Regular 12.5 #9a958c:1
+      5 37.499 JetBrainsMono-Regular 12.5 #211f1c:1
+      1 7.5 JetBrainsMono-Regular 12.5 #9a958c:1
+      3 22.5 JetBrainsMono-Regular 12.5 #211f1c:1
+      1 7.5 JetBrainsMono-Regular 12.5 #9a958c:1
+      10 74.999 JetBrainsMono-Regular 12.5 #211f1c:1
+      1 7.5 JetBrainsMono-Regular 12.5 #9a3f23:1
+      5 37.499 JetBrainsMono-Regular 12.5 #211f1c:1
+      1 7.5 JetBrainsMono-Regular 12.5 #9a958c:1
+      3 22.5 JetBrainsMono-Regular 12.5 #211f1c:1
+      1 7.5 JetBrainsMono-Regular 12.5 #9a958c:1
+      21 157.498 JetBrainsMono-Regular 12.5 #211f1c:1
+      1 7.5 JetBrainsMono-Regular 12.5 #9a3f23:1
+      23 172.497 JetBrainsMono-Regular 12.5 #4a7536:1
+      1 7.5 JetBrainsMono-Regular 12.5 #9a958c:1
+  text 22,109.6,288,21.25 0 caret 199..199 scroller 0,27.85,332,142.25 484.488 24
+    map 
+    line 22,124.6 109.6 21.25 ""
+  text 22,130.85,82.499,21.25 82.499 caret 200..209 scroller 0,27.85,332,142.25 484.488 24
+    map 200..206x6 205..206x1 205..209x4
+    line 22,145.85 130.85 21.25 "    x   = 1"
+      8 59.999 JetBrainsMono-Regular 12.5 #211f1c:1
+      1 7.5 JetBrainsMono-Regular 12.5 #9a3f23:1
+      1 7.5 JetBrainsMono-Regular 12.5 #211f1c:1
+      1 7.5 JetBrainsMono-Regular 12.5 #8a6416:1
+fill 0,180.1,332,121 12 #f5f3ef:1
+clip 0,180.1,332,121
+  text 22,198.1,288,63.75 284.996 caret 219..328
+    map 219..328x109
+    line 22,213.1 198.1 21.25 "plain code => with -> ligatures, and a"
+      38 284.996 JetBrainsMono-Regular 12.5 #211f1c:1
+    line 22,234.35 219.35 21.25 " line that is much wider than its pane"
+      38 284.996 JetBrainsMono-Regular 12.5 #211f1c:1
+    line 22,255.6 240.6 21.25 "l is, so that it wraps or scrolls"
+      33 247.496 JetBrainsMono-Regular 12.5 #211f1c:1
+  text 22,261.85,288,21.25 74.5 caret 329..336
+    map 329..336x7
+    line 22,276.85 261.85 21.25 "中文代码 👍"
+      4 50 PingFangSC-Regular 12.5 #211f1c:1
+      1 7.5 JetBrainsMono-Regular 12.5 #211f1c:1
+      2 17 AppleColorEmoji 12.5 #211f1c:1
+fill 0,311.1,332,78.5 12 #f5f3ef:1
+clip 0,311.1,332,78.5
+  text 22,329.1,97.499,21.25 97.499 caret 342..359 scroller 0,311.1,332,78.5 0 346
+    map 346..359x13
+    line 22,344.1 329.1 21.25 "indented code"
+      13 97.499 JetBrainsMono-Regular 12.5 #211f1c:1
+  text 22,350.35,52.499,21.25 52.499 caret 360..371 scroller 0,311.1,332,78.5 0 346
+    map 364..371x7
+    line 22,365.35 350.35 21.25 "  block"
+      7 52.499 JetBrainsMono-Regular 12.5 #211f1c:1
+fill 0,399.6,332,57.25 12 #f5f3ef:1
+clip 0,399.6,332,57.25
+  text 22,417.6,89.999,21.25 89.999 caret 381..393 scroller 0,399.6,332,57.25 0 381
+    map 381..393x12
+    line 22,432.6 417.6 21.25 "fn main() {}"
+      12 89.999 JetBrainsMono-Regular 12.5 #211f1c:1
+## code 170 plain
+widest 839.488
+size 170,414.35
+blocks 0,0,170,21.6 0,27.85,170,142.25 0,180.1,170,78.5 0,268.6,170,78.5 0,357.1,170,57.25
+text 0,0,170,21.6 83.651 caret 0..12
+  line 0,15 0 21.6 "A paragraph."
+fill 0,27.85,170,142.25 12 #f5f3ef:1
+clip 0,27.85,170,142.25
+  text 22,45.85,279.996,21.25 279.996 caret 24..60 scroller 0,27.85,170,142.25 646.488 24
+    line 22,60.85 45.85 21.25 "def step(self, batch):  # forward 前向"
+  text 22,67.1,314.995,21.25 314.995 caret 61..100 scroller 0,27.85,170,142.25 646.488 24
+    line 22,82.1 67.1 21.25 "    if batch.size != 0 and batch.ids >= 1:"
+  text 22,88.35,772.488,21.25 772.488 caret 101..198 scroller 0,27.85,170,142.25 646.488 24
+    line 22,103.35 88.35 21.25 "        return self.model(batch.ids, positions=batch.pos, a_long_argument_name=\"a long string literal\")"
+  text 22,109.6,126,21.25 0 caret 199..199 scroller 0,27.85,170,142.25 646.488 24
+    line 22,124.6 109.6 21.25 ""
+  text 22,130.85,82.499,21.25 82.499 caret 200..209 scroller 0,27.85,170,142.25 646.488 24
+    line 22,145.85 130.85 21.25 "    x   = 1"
+fill 0,180.1,170,78.5 12 #f5f3ef:1
+clip 0,180.1,170,78.5
+  text 22,198.1,817.488,21.25 817.488 caret 219..328 scroller 0,180.1,170,78.5 691.488 219
+    line 22,213.1 198.1 21.25 "plain code => with -> ligatures, and a line that is much wider than its panel is, so that it wraps or scrolls"
+  text 22,219.35,74.5,21.25 74.5 caret 329..336 scroller 0,180.1,170,78.5 691.488 219
+    line 22,234.35 219.35 21.25 "中文代码 👍"
+fill 0,268.6,170,78.5 12 #f5f3ef:1
+clip 0,268.6,170,78.5
+  text 22,286.6,97.499,21.25 97.499 caret 342..359 scroller 0,268.6,170,78.5 0 346
+    line 22,301.6 286.6 21.25 "indented code"
+  text 22,307.85,52.499,21.25 52.499 caret 360..371 scroller 0,268.6,170,78.5 0 346
+    line 22,322.85 307.85 21.25 "  block"
+fill 0,357.1,170,57.25 12 #f5f3ef:1
+clip 0,357.1,170,57.25
+  text 22,375.1,89.999,21.25 89.999 caret 381..393 scroller 0,357.1,170,57.25 0 381
+    line 22,390.1 375.1 21.25 "fn main() {}"
+## code 640 centred
+widest 839.488
+size 640,414.35
+blocks 0,0,640,21.6 0,27.85,640,142.25 0,180.1,640,78.5 0,268.6,640,78.5 0,357.1,640,57.25
+text 0,0,640,21.6 83.651 caret 0..12
+  line 278.174,15 0 21.6 "A paragraph."
+fill 0,27.85,640,142.25 12 #f5f3ef:1
+clip 0,27.85,640,142.25
+  text 22,45.85,279.996,21.25 279.996 caret 24..60 scroller 0,27.85,640,142.25 176.488 24
+    line 22,60.85 45.85 21.25 "def step(self, batch):  # forward 前向"
+  text 22,67.1,314.995,21.25 314.995 caret 61..100 scroller 0,27.85,640,142.25 176.488 24
+    line 22,82.1 67.1 21.25 "    if batch.size != 0 and batch.ids >= 1:"
+  text 22,88.35,772.488,21.25 772.488 caret 101..198 scroller 0,27.85,640,142.25 176.488 24
+    line 22,103.35 88.35 21.25 "        return self.model(batch.ids, positions=batch.pos, a_long_argument_name=\"a long string literal\")"
+  text 22,109.6,596,21.25 0 caret 199..199 scroller 0,27.85,640,142.25 176.488 24
+    line 22,124.6 109.6 21.25 ""
+  text 22,130.85,82.499,21.25 82.499 caret 200..209 scroller 0,27.85,640,142.25 176.488 24
+    line 22,145.85 130.85 21.25 "    x   = 1"
+fill 0,180.1,640,78.5 12 #f5f3ef:1
+clip 0,180.1,640,78.5
+  text 22,198.1,817.488,21.25 817.488 caret 219..328 scroller 0,180.1,640,78.5 221.488 219
+    line 22,213.1 198.1 21.25 "plain code => with -> ligatures, and a line that is much wider than its panel is, so that it wraps or scrolls"
+  text 22,219.35,74.5,21.25 74.5 caret 329..336 scroller 0,180.1,640,78.5 221.488 219
+    line 22,234.35 219.35 21.25 "中文代码 👍"
+fill 0,268.6,640,78.5 12 #f5f3ef:1
+clip 0,268.6,640,78.5
+  text 22,286.6,97.499,21.25 97.499 caret 342..359 scroller 0,268.6,640,78.5 0 346
+    line 22,301.6 286.6 21.25 "indented code"
+  text 22,307.85,52.499,21.25 52.499 caret 360..371 scroller 0,268.6,640,78.5 0 346
+    line 22,322.85 307.85 21.25 "  block"
+fill 0,357.1,640,57.25 12 #f5f3ef:1
+clip 0,357.1,640,57.25
+  text 22,375.1,89.999,21.25 89.999 caret 381..393 scroller 0,357.1,640,57.25 0 381
+    line 22,390.1 375.1 21.25 "fn main() {}"
+## code natural plain
+widest 839.488
+size 862,414.35
+blocks 0,0,100000,21.6 0,27.85,100000,142.25 0,180.1,100000,78.5 0,268.6,100000,78.5 0,357.1,100000,57.25
+text 0,0,100000,21.6 83.651 caret 0..12
+  line 0,15 0 21.6 "A paragraph."
+fill 0,27.85,100000,142.25 12 #f5f3ef:1
+clip 0,27.85,100000,142.25
+  text 22,45.85,279.996,21.25 279.996 caret 24..60 scroller 0,27.85,100000,142.25 0 24
+    line 22,60.85 45.85 21.25 "def step(self, batch):  # forward 前向"
+  text 22,67.1,314.995,21.25 314.995 caret 61..100 scroller 0,27.85,100000,142.25 0 24
+    line 22,82.1 67.1 21.25 "    if batch.size != 0 and batch.ids >= 1:"
+  text 22,88.35,772.488,21.25 772.488 caret 101..198 scroller 0,27.85,100000,142.25 0 24
+    line 22,103.35 88.35 21.25 "        return self.model(batch.ids, positions=batch.pos, a_long_argument_name=\"a long string literal\")"
+  text 22,109.6,99956,21.25 0 caret 199..199 scroller 0,27.85,100000,142.25 0 24
+    line 22,124.6 109.6 21.25 ""
+  text 22,130.85,82.499,21.25 82.499 caret 200..209 scroller 0,27.85,100000,142.25 0 24
+    line 22,145.85 130.85 21.25 "    x   = 1"
+fill 0,180.1,100000,78.5 12 #f5f3ef:1
+clip 0,180.1,100000,78.5
+  text 22,198.1,817.488,21.25 817.488 caret 219..328 scroller 0,180.1,100000,78.5 0 219
+    line 22,213.1 198.1 21.25 "plain code => with -> ligatures, and a line that is much wider than its panel is, so that it wraps or scrolls"
+  text 22,219.35,74.5,21.25 74.5 caret 329..336 scroller 0,180.1,100000,78.5 0 219
+    line 22,234.35 219.35 21.25 "中文代码 👍"
+fill 0,268.6,100000,78.5 12 #f5f3ef:1
+clip 0,268.6,100000,78.5
+  text 22,286.6,97.499,21.25 97.499 caret 342..359 scroller 0,268.6,100000,78.5 0 346
+    line 22,301.6 286.6 21.25 "indented code"
+  text 22,307.85,52.499,21.25 52.499 caret 360..371 scroller 0,268.6,100000,78.5 0 346
+    line 22,322.85 307.85 21.25 "  block"
+fill 0,357.1,100000,57.25 12 #f5f3ef:1
+clip 0,357.1,100000,57.25
+  text 22,375.1,89.999,21.25 89.999 caret 381..393 scroller 0,357.1,100000,57.25 0 381
+    line 22,390.1 375.1 21.25 "fn main() {}"
+## code 1 plain
+widest 839.488
+size 1,435.95
+blocks 0,0,1,43.2 0,49.45,1,142.25 0,201.7,1,78.5 0,290.2,1,78.5 0,378.7,1,57.25
+text 0,0,1,43.2 70.789 caret 0..12
+  line 0,15 0 21.6 "A "
+  line 0,36.6 21.6 21.6 "paragraph."
+fill 0,49.45,1,142.25 12 #f5f3ef:1
+clip 0,49.45,1,142.25
+  text 22,67.45,279.996,21.25 279.996 caret 24..60 scroller 0,49.45,1,142.25 815.488 24
+    line 22,82.45 67.45 21.25 "def step(self, batch):  # forward 前向"
+  text 22,88.7,314.995,21.25 314.995 caret 61..100 scroller 0,49.45,1,142.25 815.488 24
+    line 22,103.7 88.7 21.25 "    if batch.size != 0 and batch.ids >= 1:"
+  text 22,109.95,772.488,21.25 772.488 caret 101..198 scroller 0,49.45,1,142.25 815.488 24
+    line 22,124.95 109.95 21.25 "        return self.model(batch.ids, positions=batch.pos, a_long_argument_name=\"a long string literal\")"
+  text -21,131.2,43,21.25 0 caret 199..199 scroller 0,49.45,1,142.25 815.488 24
+    line 22,146.2 131.2 21.25 ""
+  text 22,152.45,82.499,21.25 82.499 caret 200..209 scroller 0,49.45,1,142.25 815.488 24
+    line 22,167.45 152.45 21.25 "    x   = 1"
+fill 0,201.7,1,78.5 12 #f5f3ef:1
+clip 0,201.7,1,78.5
+  text 22,219.7,817.488,21.25 817.488 caret 219..328 scroller 0,201.7,1,78.5 860.488 219
+    line 22,234.7 219.7 21.25 "plain code => with -> ligatures, and a line that is much wider than its panel is, so that it wraps or scrolls"
+  text 22,240.95,74.5,21.25 74.5 caret 329..336 scroller 0,201.7,1,78.5 860.488 219
+    line 22,255.95 240.95 21.25 "中文代码 👍"
+fill 0,290.2,1,78.5 12 #f5f3ef:1
+clip 0,290.2,1,78.5
+  text 22,308.2,97.499,21.25 97.499 caret 342..359 scroller 0,290.2,1,78.5 140.499 346
+    line 22,323.2 308.2 21.25 "indented code"
+  text 22,329.45,52.499,21.25 52.499 caret 360..371 scroller 0,290.2,1,78.5 140.499 346
+    line 22,344.45 329.45 21.25 "  block"
+fill 0,378.7,1,57.25 12 #f5f3ef:1
+clip 0,378.7,1,57.25
+  text 22,396.7,89.999,21.25 89.999 caret 381..393 scroller 0,378.7,1,57.25 132.999 381
+    line 22,411.7 396.7 21.25 "fn main() {}"

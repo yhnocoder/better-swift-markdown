@@ -410,7 +410,10 @@ struct BaselineDump {
   }
   static func p(_ p: CGPoint) -> String { "\(n(p.x)),\(n(p.y))" }
   static func s(_ s: CGSize) -> String { "\(n(s.width)),\(n(s.height))" }
-  static func r(_ r: CGRect) -> String { "\(p(r.origin)),\(s(r.size))" }
+  static func r(_ rect: CGRect) -> String {
+    let r = rect.standardized
+    return "\(p(r.origin)),\(s(r.size))"
+  }
 
   func color(_ ink: Ink?) -> String {
     guard let c = ink.map(theme.palette.color) else { return "none" }
@@ -561,7 +564,7 @@ struct BaselineDump {
     let slant = CTFontGetMatrix(f).c
     if slant != 0 { s += " slant \(Self.n(slant))" }
     s += " " + color(a[Attr.ink] as? Ink)
-    if let w = a[Attr.stroke] as? Double { s += " stroke \(Self.n(w))" }
+    if let w = a[Attr.strokeToFontSize] as? Double { s += " stroke \(Self.n(w))" }
     if let o = a[kCTBaselineOffsetAttributeName] as? CGFloat, o != 0 { s += " shift \(Self.n(o))" }
     if let c = a[Attr.highlight] as? Ink { s += " highlight \(color(c))" }
     if let c = a[Attr.underline] as? Ink { s += " underline \(color(c))" }

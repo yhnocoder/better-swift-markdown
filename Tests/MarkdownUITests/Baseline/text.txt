@@ -1,0 +1,437 @@
+## text 332 full
+widest 325.895
+size 332,384.48
+blocks 0,0,332,64.8 0,71.55,332,64.8 0,143.1,332,43.2 0,193.05,332,64.8 0,264.6,332,43.2 0,307.8,332,55.08 0,362.88,332,21.6
+text 0,0,332,64.8 325.895 caret 0..227
+  map 0..10x10 12..16x4 18..20x2 21..27x6 28..30x2 33..37x4 40..42x2 44..50x6 52..54x2 56..62x6 64..66x2 69..79x10 83..85x2 86..86x1 86..90x5 91..93x2 98..98x1 98..100x3 106..121x4 109..121x1 109..121x1 109..121x1 109..121x1 109..121x1 109..121x1 109..121x1 109..121x1 109..121x1 109..121x1 109..121x1 121..137x5 125..137x1 125..137x1 125..137x1 125..137x1 125..137x1 125..137x1 125..137x1 125..137x1 125..137x1 125..137x1 125..137x1 137..139x2 140..146x6 170..226x6 175..226x1 175..226x1 175..226x1 175..226x1 175..226x1 175..226x1 175..226x1 175..226x1 175..226x1 175..226x1 175..226x1 175..226x1 226..227x1
+  link 103 6 https://example.com/a
+  link 114 13 https://www.example.com/a/very/long/path/that/folds
+  line 0,15 0 21.6 "Body with bold, italic, both, struck, marked, "
+    10 69.458 SourceSerif4Roman-Regular 13.5 #211f1b:1
+    4 30.294 SourceSerif4Roman-Regular_wght28A0000_opszD8000 13.5 #211f1b:1 stroke 0.015
+    2 7.476 SourceSerif4Roman-Regular 13.5 #211f1b:1
+    6 31.508 SourceSerif4-Italic 13.5 #211f1b:1
+    2 7.476 SourceSerif4Roman-Regular 13.5 #211f1b:1
+    4 27.384 SourceSerif4-Italic 13.5 #211f1b:1 stroke 0.015
+    2 7.476 SourceSerif4Roman-Regular 13.5 #211f1b:1
+    6 41.341 SourceSerif4Roman-Regular 13.5 #625e56:1 strike #625e56:1
+    2 7.476 SourceSerif4Roman-Regular 13.5 #211f1b:1
+    6 50.169 SourceSerif4Roman-Regular 13.5 #211f1b:1 highlight #e6cc66:0.3
+    2 7.476 SourceSerif4Roman-Regular 13.5 #211f1b:1
+  line 0,36.6 21.6 21.6 "underlined, ￼code￼, ￼⌘K￼, H<sub>2</sub>O, x<sup>2</"
+    10 73.001 SourceSerif4Roman-Regular 13.5 #211f1b:1 underline #211f1b:1
+    2 7.476 SourceSerif4Roman-Regular 13.5 #211f1b:1
+    1 3 JetBrainsMono-Regular 11 #211f1b:1 box #33331a:0.07 none 4 3 atom 3 0 0 false
+    4 26.8 JetBrainsMono-Regular 11 #211f1b:1 box #33331a:0.07 none 4 3
+    1 3 JetBrainsMono-Regular 11 #211f1b:1 box #33331a:0.07 none 4 3 atom 3 0 0 false
+    2 7.476 SourceSerif4Roman-Regular 13.5 #211f1b:1
+    1 4 JetBrainsMono-Regular 11.475 #211f1b:1 box none #33331a:0.16 4 4 atom 4 0 0 false
+    1 7.009 Menlo-Regular 11.475 #211f1b:1 box none #33331a:0.16 4 4
+    1 6.985 JetBrainsMono-Regular 11.475 #211f1b:1 box none #33331a:0.16 4 4
+    1 4 JetBrainsMono-Regular 11.475 #211f1b:1 box none #33331a:0.16 4 4 atom 4 0 0 false
+    3 18.594 SourceSerif4Roman-Regular 13.5 #211f1b:1
+    12 83.819 JetBrainsMono-Regular 11.475 #9a958b:1
+    4 24.856 SourceSerif4Roman-Regular 13.5 #211f1b:1
+    8 55.879 JetBrainsMono-Regular 11.475 #9a958b:1
+  line 0,58.2 43.2 21.6 "sup>, a link and example.com/…."
+    4 27.94 JetBrainsMono-Regular 11.475 #9a958b:1
+    2 7.476 SourceSerif4Roman-Regular 13.5 #211f1b:1
+    6 36.868 SourceSerif4Roman-Regular 13.5 #2e5d86:1 underline #2e5d86:0.4
+    5 31.251 SourceSerif4Roman-Regular 13.5 #211f1b:1
+    13 100.76 SourceSerif4Roman-Regular 13.5 #2e5d86:1 underline #2e5d86:0.4
+    1 4.179 SourceSerif4Roman-Regular 13.5 #211f1b:1
+text 0,71.55,332,64.8 320.762 caret 229..309
+  map 229..238x9 240..242x2 244..245x1 246..248x2 249..250x1 252..262x10 263..263x1 263..267x5 268..271x3 273..309x36
+  line 0,86.55 71.55 21.6 "中文混排一段，看看加粗、斜体、高亮 marked ￼code￼ "
+    9 122.4 PingFangSC-Regular 13.5 #211f1b:1
+    2 27.2 PingFangSC-Regular 13.5 #211f1b:1 stroke 0.015
+    1 13.6 PingFangSC-Regular 13.5 #211f1b:1
+    2 27.2 PingFangSC-Regular 13.5 slant 0.25 #211f1b:1
+    1 13.6 PingFangSC-Regular 13.5 #211f1b:1
+    2 27.2 PingFangSC-Regular 13.5 #211f1b:1 highlight #e6cc66:0.3
+    8 56.762 SourceSerif4Roman-Regular 13.5 #211f1b:1 highlight #e6cc66:0.3
+    1 3 JetBrainsMono-Regular 11 #211f1b:1 highlight #e6cc66:0.3 box #33331a:0.07 none 4 3 atom 3 0 0 false
+    4 26.8 JetBrainsMono-Regular 11 #211f1b:1 highlight #e6cc66:0.3 box #33331a:0.07 none 4 3
+    1 3 JetBrainsMono-Regular 11 #211f1b:1 highlight #e6cc66:0.3 box #33331a:0.07 none 4 3 atom 3 0 0 false
+    1 3.297 SourceSerif4Roman-Regular 13.5 #211f1b:1 highlight #e6cc66:0.3
+  line 0,108.15 93.15 21.6 "文字和“引号”（括号）怎样折行，再接一句 English "
+    2 27.2 PingFangSC-Regular 13.5 #211f1b:1 highlight #e6cc66:0.3
+    1 13.6 PingFangSC-Regular 13.5 #211f1b:1
+    1 6.061 SourceSerif4Roman-Regular 13.5 #211f1b:1
+    2 27.2 PingFangSC-Regular 13.5 #211f1b:1
+    1 6.061 SourceSerif4Roman-Regular 13.5 #211f1b:1
+    13 176.8 PingFangSC-Regular 13.5 #211f1b:1
+    9 55.837 SourceSerif4Roman-Regular 13.5 #211f1b:1
+  line 0,129.75 114.75 21.6 "words，结尾。"
+    5 40.211 SourceSerif4Roman-Regular 13.5 #211f1b:1
+    4 54.4 PingFangSC-Regular 13.5 #211f1b:1
+text 0,143.1,332,43.2 318.064 caret 311..409
+  map 311..336x25 338..361x16 353..361x1 361..362x1 363..373x10 376..385x2 377..385x1 385..398x13 399..409x10
+  line 0,158.1 143.1 21.6 "AVATAR To Wave fi fl ffi AVATAR To Wave 🚀 斜体 "
+    25 156.286 SourceSerif4Roman-Regular 13.5 #211f1b:1
+    15 113.359 SourceSerif4Roman-Regular_wght28A0000_opszD8000 13.5 #211f1b:1 stroke 0.015
+    2 18.1 AppleColorEmoji 13.5 #211f1b:1 stroke 0.015
+    1 3.119 SourceSerif4Roman-Regular_wght28A0000_opszD8000 13.5 #211f1b:1 stroke 0.015
+    2 27.2 PingFangSC-Regular 13.5 slant 0.25 #211f1b:1 stroke 0.015
+    1 3.157 SourceSerif4-Italic 13.5 #211f1b:1 stroke 0.015
+  line 0,179.7 164.7 21.6 "slanted 🚀 👩‍👩‍👧 表情 * escaped."
+    7 43.61 SourceSerif4-Italic 13.5 #211f1b:1 stroke 0.015
+    1 3.297 SourceSerif4Roman-Regular 13.5 #211f1b:1
+    2 18.1 AppleColorEmoji 13.5 #211f1b:1
+    1 3.297 SourceSerif4Roman-Regular 13.5 #211f1b:1
+    8 18.1 AppleColorEmoji 13.5 #211f1b:1
+    1 3.297 SourceSerif4Roman-Regular 13.5 #211f1b:1
+    2 27.2 PingFangSC-Regular 13.5 #211f1b:1
+    11 69.418 SourceSerif4Roman-Regular 13.5 #211f1b:1
+text 0,193.05,332,64.8 194.616 caret 411..469
+  map 411..424x11 424..469x45
+  line 0,208.05 193.05 21.6 "first line "
+    11 56.306 SourceSerif4Roman-Regular 13.5 #211f1b:1
+  line 0,229.65 214.65 21.6 "second line after a hard break\n"
+    31 194.716 SourceSerif4Roman-Regular 13.5 #211f1b:1
+  line 0,251.25 236.25 21.6 "and a soft one"
+    14 90.49 SourceSerif4Roman-Regular 13.5 #211f1b:1
+text 0,264.6,332,43.2 305.727 caret 471..553
+  map 471..527x31 501..527x1 501..527x1 501..527x1 501..527x1 501..527x1 501..527x1 501..527x1 501..527x1 501..527x1 501..527x1 501..527x1 501..527x1 501..527x1 501..527x1 501..527x1 501..527x1 501..527x1 501..527x1 501..527x1 501..527x1 501..527x1 501..527x1 501..527x1 501..527x1 501..527x1 527..553x26
+  line 0,279.6 264.6 21.6 "An <!-- hidden --> comment, a <span "
+    3 21.885 SourceSerif4Roman-Regular 13.5 #211f1b:1
+    15 89.31 SourceSerif4Roman-Regular 13.5 #9a958b:1
+    12 83.745 SourceSerif4Roman-Regular 13.5 #211f1b:1
+    6 41.909 JetBrainsMono-Regular 11.475 #9a958b:1
+  line 0,301.2 286.2 21.6 "class=\"x\">tag</span> and [^1] a footnote mark."
+    20 139.698 JetBrainsMono-Regular 11.475 #9a958b:1
+    26 166.029 SourceSerif4Roman-Regular 13.5 #211f1b:1
+text 0,307.8,332,55.08 139.698 caret 555..596
+  map 555..596x41
+  line 0,320.8 307.8 18.36 "<div align=\"center\">\n"
+    21 139.798 JetBrainsMono-Regular 11.475 #9a958b:1
+  line 0,339.16 326.16 18.36 "an HTML block\n"
+    14 90.904 JetBrainsMono-Regular 11.475 #9a958b:1
+  line 0,357.52 344.52 18.36 "</div>"
+    6 41.909 JetBrainsMono-Regular 11.475 #9a958b:1
+text 0,362.88,332,21.6 60.343 caret 598..608
+  map 598..608x10
+  line 0,377.88 362.88 21.6 "[^1]: note"
+    10 60.343 SourceSerif4Roman-Regular 13.5 #211f1b:1
+## text 332 plain
+widest 321.195
+size 332,384.48
+blocks 0,0,332,64.8 0,71.55,332,64.8 0,143.1,332,43.2 0,193.05,332,64.8 0,264.6,332,43.2 0,307.8,332,55.08 0,362.88,332,21.6
+text 0,0,332,64.8 321.195 caret 0..227
+  map 0..10x10 12..16x4 18..20x2 21..27x6 28..30x2 33..37x4 40..42x2 44..50x6 52..54x2 56..62x6 64..66x2 69..79x10 83..85x2 86..86x1 86..90x5 91..93x2 98..98x1 98..100x3 106..121x4 109..121x1 109..121x1 109..121x1 109..121x1 109..121x1 109..121x1 109..121x1 109..121x1 109..121x1 109..121x1 109..121x1 121..137x5 125..137x1 125..137x1 125..137x1 125..137x1 125..137x1 125..137x1 125..137x1 125..137x1 125..137x1 125..137x1 125..137x1 137..139x2 140..146x6 170..226x6 175..226x1 175..226x1 175..226x1 175..226x1 175..226x1 175..226x1 175..226x1 175..226x1 175..226x1 175..226x1 175..226x1 175..226x1 226..227x1
+  link 103 6 https://example.com/a
+  link 114 13 https://www.example.com/a/very/long/path/that/folds
+  line 0,15 0 21.6 "Body with bold, italic, both, struck, marked, "
+    10 68.458 SourceSerif4Roman-Regular 13.5 #211f1b:1
+    4 29.894 SourceSerif4Roman-Regular_wght28A0000_opszD8000 13.5 #211f1b:1
+    2 7.276 SourceSerif4Roman-Regular 13.5 #211f1b:1
+    6 30.908 SourceSerif4-Italic 13.5 #211f1b:1
+    2 7.276 SourceSerif4Roman-Regular 13.5 #211f1b:1
+    4 26.984 SourceSerif4-Italic 13.5 #211f1b:1
+    2 7.276 SourceSerif4Roman-Regular 13.5 #211f1b:1
+    6 40.741 SourceSerif4Roman-Regular 13.5 #625e56:1 strike #625e56:1
+    2 7.276 SourceSerif4Roman-Regular 13.5 #211f1b:1
+    6 49.569 SourceSerif4Roman-Regular 13.5 #211f1b:1 highlight #e6cc66:0.3
+    2 7.276 SourceSerif4Roman-Regular 13.5 #211f1b:1
+  line 0,36.6 21.6 21.6 "underlined, ￼code￼, ￼⌘K￼, H<sub>2</sub>O, x<sup>2</"
+    10 72.001 SourceSerif4Roman-Regular 13.5 #211f1b:1 underline #211f1b:1
+    2 7.276 SourceSerif4Roman-Regular 13.5 #211f1b:1
+    1 3 JetBrainsMono-Regular 11 #211f1b:1 box #33331a:0.07 none 4 3 atom 3 0 0 false
+    4 26.4 JetBrainsMono-Regular 11 #211f1b:1 box #33331a:0.07 none 4 3
+    1 3 JetBrainsMono-Regular 11 #211f1b:1 box #33331a:0.07 none 4 3 atom 3 0 0 false
+    2 7.276 SourceSerif4Roman-Regular 13.5 #211f1b:1
+    1 4 JetBrainsMono-Regular 11.475 #211f1b:1 box none #33331a:0.16 4 4 atom 4 0 0 false
+    1 6.909 Menlo-Regular 11.475 #211f1b:1 box none #33331a:0.16 4 4
+    1 6.885 JetBrainsMono-Regular 11.475 #211f1b:1 box none #33331a:0.16 4 4
+    1 4 JetBrainsMono-Regular 11.475 #211f1b:1 box none #33331a:0.16 4 4 atom 4 0 0 false
+    3 18.294 SourceSerif4Roman-Regular 13.5 #211f1b:1
+    12 82.619 JetBrainsMono-Regular 11.475 #9a958b:1
+    4 24.456 SourceSerif4Roman-Regular 13.5 #211f1b:1
+    8 55.079 JetBrainsMono-Regular 11.475 #9a958b:1
+  line 0,58.2 43.2 21.6 "sup>, a link and example.com/…."
+    4 27.54 JetBrainsMono-Regular 11.475 #9a958b:1
+    2 7.276 SourceSerif4Roman-Regular 13.5 #211f1b:1
+    6 36.268 SourceSerif4Roman-Regular 13.5 #2e5d86:1 underline #2e5d86:0.4
+    5 30.751 SourceSerif4Roman-Regular 13.5 #211f1b:1
+    13 99.46 SourceSerif4Roman-Regular 13.5 #2e5d86:1 underline #2e5d86:0.4
+    1 4.079 SourceSerif4Roman-Regular 13.5 #211f1b:1
+text 0,71.55,332,64.8 317.862 caret 229..309
+  map 229..238x9 240..242x2 244..245x1 246..248x2 249..250x1 252..262x10 263..263x1 263..267x5 268..271x3 273..309x36
+  line 0,86.55 71.55 21.6 "中文混排一段，看看加粗、斜体、高亮 marked ￼code￼ "
+    12 162 PingFangSC-Regular 13.5 #211f1b:1
+    2 27 PingFangSC-Regular 13.5 slant 0.25 #211f1b:1
+    1 13.5 PingFangSC-Regular 13.5 #211f1b:1
+    2 27 PingFangSC-Regular 13.5 #211f1b:1 highlight #e6cc66:0.3
+    8 55.962 SourceSerif4Roman-Regular 13.5 #211f1b:1 highlight #e6cc66:0.3
+    1 3 JetBrainsMono-Regular 11 #211f1b:1 highlight #e6cc66:0.3 box #33331a:0.07 none 4 3 atom 3 0 0 false
+    4 26.4 JetBrainsMono-Regular 11 #211f1b:1 highlight #e6cc66:0.3 box #33331a:0.07 none 4 3
+    1 3 JetBrainsMono-Regular 11 #211f1b:1 highlight #e6cc66:0.3 box #33331a:0.07 none 4 3 atom 3 0 0 false
+    1 3.197 SourceSerif4Roman-Regular 13.5 #211f1b:1 highlight #e6cc66:0.3
+  line 0,108.15 93.15 21.6 "文字和“引号”（括号）怎样折行，再接一句 English "
+    2 27 PingFangSC-Regular 13.5 #211f1b:1 highlight #e6cc66:0.3
+    1 13.5 PingFangSC-Regular 13.5 #211f1b:1
+    1 5.961 SourceSerif4Roman-Regular 13.5 #211f1b:1
+    2 27 PingFangSC-Regular 13.5 #211f1b:1
+    1 5.961 SourceSerif4Roman-Regular 13.5 #211f1b:1
+    13 175.5 PingFangSC-Regular 13.5 #211f1b:1
+    9 54.937 SourceSerif4Roman-Regular 13.5 #211f1b:1
+  line 0,129.75 114.75 21.6 "words，结尾。"
+    5 39.711 SourceSerif4Roman-Regular 13.5 #211f1b:1
+    4 54 PingFangSC-Regular 13.5 #211f1b:1
+text 0,143.1,332,43.2 313.664 caret 311..409
+  map 311..336x25 338..361x16 353..361x1 361..362x1 363..373x10 376..385x2 377..385x1 385..398x13 399..409x10
+  line 0,158.1 143.1 21.6 "AVATAR To Wave fi fl ffi AVATAR To Wave 🚀 斜体 "
+    25 153.786 SourceSerif4Roman-Regular 13.5 #211f1b:1
+    15 111.859 SourceSerif4Roman-Regular_wght28A0000_opszD8000 13.5 #211f1b:1
+    2 18 AppleColorEmoji 13.5 #211f1b:1
+    1 3.019 SourceSerif4Roman-Regular_wght28A0000_opszD8000 13.5 #211f1b:1
+    2 27 PingFangSC-Regular 13.5 slant 0.25 #211f1b:1
+    1 3.057 SourceSerif4-Italic 13.5 #211f1b:1
+  line 0,179.7 164.7 21.6 "slanted 🚀 👩‍👩‍👧 表情 * escaped."
+    7 42.91 SourceSerif4-Italic 13.5 #211f1b:1
+    1 3.197 SourceSerif4Roman-Regular 13.5 #211f1b:1
+    2 18 AppleColorEmoji 13.5 #211f1b:1
+    1 3.197 SourceSerif4Roman-Regular 13.5 #211f1b:1
+    8 18 AppleColorEmoji 13.5 #211f1b:1
+    1 3.197 SourceSerif4Roman-Regular 13.5 #211f1b:1
+    2 27 PingFangSC-Regular 13.5 #211f1b:1
+    11 68.318 SourceSerif4Roman-Regular 13.5 #211f1b:1
+text 0,193.05,332,64.8 191.616 caret 411..469
+  map 411..424x11 424..469x45
+  line 0,208.05 193.05 21.6 "first line "
+    11 55.206 SourceSerif4Roman-Regular 13.5 #211f1b:1
+  line 0,229.65 214.65 21.6 "second line after a hard break\n"
+    31 191.616 SourceSerif4Roman-Regular 13.5 #211f1b:1
+  line 0,251.25 236.25 21.6 "and a soft one"
+    14 89.09 SourceSerif4Roman-Regular 13.5 #211f1b:1
+text 0,264.6,332,43.2 301.127 caret 471..553
+  map 471..527x31 501..527x1 501..527x1 501..527x1 501..527x1 501..527x1 501..527x1 501..527x1 501..527x1 501..527x1 501..527x1 501..527x1 501..527x1 501..527x1 501..527x1 501..527x1 501..527x1 501..527x1 501..527x1 501..527x1 501..527x1 501..527x1 501..527x1 501..527x1 501..527x1 501..527x1 527..553x26
+  line 0,279.6 264.6 21.6 "An <!-- hidden --> comment, a <span "
+    3 21.585 SourceSerif4Roman-Regular 13.5 #211f1b:1
+    15 87.81 SourceSerif4Roman-Regular 13.5 #9a958b:1
+    12 82.545 SourceSerif4Roman-Regular 13.5 #211f1b:1
+    6 41.309 JetBrainsMono-Regular 11.475 #9a958b:1
+  line 0,301.2 286.2 21.6 "class=\"x\">tag</span> and [^1] a footnote mark."
+    20 137.698 JetBrainsMono-Regular 11.475 #9a958b:1
+    26 163.429 SourceSerif4Roman-Regular 13.5 #211f1b:1
+text 0,307.8,332,55.08 137.698 caret 555..596
+  map 555..596x41
+  line 0,320.8 307.8 18.36 "<div align=\"center\">\n"
+    21 137.698 JetBrainsMono-Regular 11.475 #9a958b:1
+  line 0,339.16 326.16 18.36 "an HTML block\n"
+    14 89.504 JetBrainsMono-Regular 11.475 #9a958b:1
+  line 0,357.52 344.52 18.36 "</div>"
+    6 41.309 JetBrainsMono-Regular 11.475 #9a958b:1
+text 0,362.88,332,21.6 59.343 caret 598..608
+  map 598..608x10
+  line 0,377.88 362.88 21.6 "[^1]: note"
+    10 59.343 SourceSerif4Roman-Regular 13.5 #211f1b:1
+## text 170 plain
+widest 165.252
+size 170,600.48
+blocks 0,0,170,129.6 0,136.35,170,108 0,251.1,170,86.4 0,344.25,170,86.4 0,437.4,170,86.4 0,523.8,170,55.08 0,578.88,170,21.6
+text 0,0,170,129.6 161.447 caret 0..227
+  line 0,15 0 21.6 "Body with bold, italic, "
+  line 0,36.6 21.6 21.6 "both, struck, marked, "
+  line 0,58.2 43.2 21.6 "underlined, ￼code￼, ￼⌘K￼, "
+  line 0,79.8 64.8 21.6 "H<sub>2</sub>O, "
+  line 0,101.4 86.4 21.6 "x<sup>2</sup>, a link and "
+  line 0,123 108 21.6 "example.com/…."
+text 0,136.35,170,108 162 caret 229..309
+  line 0,151.35 136.35 21.6 "中文混排一段，看看加粗、"
+  line 0,172.95 157.95 21.6 "斜体、高亮 marked ￼code￼ "
+  line 0,194.55 179.55 21.6 "文字和“引号”（括号）怎样"
+  line 0,216.15 201.15 21.6 "折行，再接一句 English "
+  line 0,237.75 222.75 21.6 "words，结尾。"
+text 0,251.1,170,86.4 159.878 caret 311..409
+  line 0,266.1 251.1 21.6 "AVATAR To Wave fi fl ffi "
+  line 0,287.7 272.7 21.6 "AVATAR To Wave 🚀 斜体 "
+  line 0,309.3 294.3 21.6 "slanted 🚀 👩‍👩‍👧 表情 * "
+  line 0,330.9 315.9 21.6 "escaped."
+text 0,344.25,170,86.4 151.49 caret 411..469
+  line 0,359.25 344.25 21.6 "first line "
+  line 0,380.85 365.85 21.6 "second line after a hard "
+  line 0,402.45 387.45 21.6 "break\n"
+  line 0,424.05 409.05 21.6 "and a soft one"
+text 0,437.4,170,86.4 165.252 caret 471..553
+  line 0,452.4 437.4 21.6 "An <!-- hidden --> "
+  line 0,474 459 21.6 "comment, a <span "
+  line 0,495.6 480.6 21.6 "class=\"x\">tag</span> and "
+  line 0,517.2 502.2 21.6 "[^1] a footnote mark."
+text 0,523.8,170,55.08 137.698 caret 555..596
+  line 0,536.8 523.8 18.36 "<div align=\"center\">\n"
+  line 0,555.16 542.16 18.36 "an HTML block\n"
+  line 0,573.52 560.52 18.36 "</div>"
+text 0,578.88,170,21.6 59.343 caret 598..608
+  line 0,593.88 578.88 21.6 "[^1]: note"
+## text 640 centred
+widest 635.746
+size 640,298.08
+blocks 0,0,640,43.2 0,49.95,640,43.2 0,99.9,640,21.6 0,128.25,640,64.8 0,199.8,640,21.6 0,221.4,640,55.08 0,276.48,640,21.6
+text 0,0,640,43.2 635.746 caret 0..227
+  line 2.127,15 0 21.6 "Body with bold, italic, both, struck, marked, underlined, ￼code￼, ￼⌘K￼, H<sub>2</sub>O, x<sup>2</sup>, "
+  line 234.721,36.6 21.6 21.6 "a link and example.com/…."
+text 0,49.95,640,43.2 627.72 caret 229..309
+  line 6.14,64.95 49.95 21.6 "中文混排一段，看看加粗、斜体、高亮 marked ￼code￼ 文字和“引号”（括号）怎样折行，再接一句 English "
+  line 273.145,86.55 71.55 21.6 "words，结尾。"
+text 0,99.9,640,21.6 500.538 caret 311..409
+  line 69.731,114.9 99.9 21.6 "AVATAR To Wave fi fl ffi AVATAR To Wave 🚀 斜体 slanted 🚀 👩‍👩‍👧 表情 * escaped."
+text 0,128.25,640,64.8 191.616 caret 411..469
+  line 292.397,143.25 128.25 21.6 "first line "
+  line 224.192,164.85 149.85 21.6 "second line after a hard break\n"
+  line 275.455,186.45 171.45 21.6 "and a soft one"
+text 0,199.8,640,21.6 534.377 caret 471..553
+  line 52.811,214.8 199.8 21.6 "An <!-- hidden --> comment, a <span class=\"x\">tag</span> and [^1] a footnote mark."
+text 0,221.4,640,55.08 137.698 caret 555..596
+  line 0,234.4 221.4 18.36 "<div align=\"center\">\n"
+  line 0,252.76 239.76 18.36 "an HTML block\n"
+  line 0,271.12 258.12 18.36 "</div>"
+text 0,276.48,640,21.6 59.343 caret 598..608
+  line 290.329,291.48 276.48 21.6 "[^1]: note"
+## text natural plain
+widest 809.501
+size 810,254.88
+blocks 0,0,100000,21.6 0,28.35,100000,21.6 0,56.7,100000,21.6 0,85.05,100000,64.8 0,156.6,100000,21.6 0,178.2,100000,55.08 0,233.28,100000,21.6
+text 0,0,100000,21.6 809.501 caret 0..227
+  line 0,15 0 21.6 "Body with bold, italic, both, struck, marked, underlined, ￼code￼, ￼⌘K￼, H<sub>2</sub>O, x<sup>2</sup>, a link and example.com/…."
+text 0,28.35,100000,21.6 724.628 caret 229..309
+  line 0,43.35 28.35 21.6 "中文混排一段，看看加粗、斜体、高亮 marked ￼code￼ 文字和“引号”（括号）怎样折行，再接一句 English words，结尾。"
+text 0,56.7,100000,21.6 500.538 caret 311..409
+  line 0,71.7 56.7 21.6 "AVATAR To Wave fi fl ffi AVATAR To Wave 🚀 斜体 slanted 🚀 👩‍👩‍👧 表情 * escaped."
+text 0,85.05,100000,64.8 191.616 caret 411..469
+  line 0,100.05 85.05 21.6 "first line "
+  line 0,121.65 106.65 21.6 "second line after a hard break\n"
+  line 0,143.25 128.25 21.6 "and a soft one"
+text 0,156.6,100000,21.6 534.377 caret 471..553
+  line 0,171.6 156.6 21.6 "An <!-- hidden --> comment, a <span class=\"x\">tag</span> and [^1] a footnote mark."
+text 0,178.2,100000,55.08 137.698 caret 555..596
+  line 0,191.2 178.2 18.36 "<div align=\"center\">\n"
+  line 0,209.56 196.56 18.36 "an HTML block\n"
+  line 0,227.92 214.92 18.36 "</div>"
+text 0,233.28,100000,21.6 59.343 caret 598..608
+  line 0,248.28 233.28 21.6 "[^1]: note"
+## text 1 plain
+widest 103.54
+size 1,2466.72
+blocks 0,0,1,475.2 0,481.95,1,799.2 0,1287.9,1,410.4 0,1705.05,1,259.2 0,1971,1,324 0,2295,1,128.52 0,2423.52,1,43.2
+text 0,0,1,475.2 103.54 caret 0..227
+  line 0,15 0 21.6 "Body "
+  line 0,36.6 21.6 21.6 "with "
+  line 0,58.2 43.2 21.6 "bold, "
+  line 0,79.8 64.8 21.6 "italic, "
+  line 0,101.4 86.4 21.6 "both, "
+  line 0,123 108 21.6 "struck, "
+  line 0,144.6 129.6 21.6 "marked, "
+  line 0,166.2 151.2 21.6 "underlined, "
+  line 0,187.8 172.8 21.6 "￼"
+  line 0,209.4 194.4 21.6 "code"
+  line 0,231 216 21.6 "￼, "
+  line 0,252.6 237.6 21.6 "￼"
+  line 0,274.2 259.2 21.6 "⌘K"
+  line 0,295.8 280.8 21.6 "￼, "
+  line 0,317.4 302.4 21.6 "H<sub>2</"
+  line 0,339 324 21.6 "sub>O, "
+  line 0,360.6 345.6 21.6 "x<sup>2</"
+  line 0,382.2 367.2 21.6 "sup>, "
+  line 0,403.8 388.8 21.6 "a "
+  line 0,425.4 410.4 21.6 "link "
+  line 0,447 432 21.6 "and "
+  line 0,468.6 453.6 21.6 "example.com/…."
+text 0,481.95,1,799.2 53.211 caret 229..309
+  line 0,496.95 481.95 21.6 "中"
+  line 0,518.55 503.55 21.6 "文"
+  line 0,540.15 525.15 21.6 "混"
+  line 0,561.75 546.75 21.6 "排"
+  line 0,583.35 568.35 21.6 "一"
+  line 0,604.95 589.95 21.6 "段，"
+  line 0,626.55 611.55 21.6 "看"
+  line 0,648.15 633.15 21.6 "看"
+  line 0,669.75 654.75 21.6 "加"
+  line 0,691.35 676.35 21.6 "粗、"
+  line 0,712.95 697.95 21.6 "斜"
+  line 0,734.55 719.55 21.6 "体、"
+  line 0,756.15 741.15 21.6 "高"
+  line 0,777.75 762.75 21.6 "亮 "
+  line 0,799.35 784.35 21.6 "marked "
+  line 0,820.95 805.95 21.6 "￼"
+  line 0,842.55 827.55 21.6 "code"
+  line 0,864.15 849.15 21.6 "￼ "
+  line 0,885.75 870.75 21.6 "文"
+  line 0,907.35 892.35 21.6 "字"
+  line 0,928.95 913.95 21.6 "和"
+  line 0,950.55 935.55 21.6 "“引"
+  line 0,972.15 957.15 21.6 "号”"
+  line 0,993.75 978.75 21.6 "（括"
+  line 0,1015.35 1000.35 21.6 "号）"
+  line 0,1036.95 1021.95 21.6 "怎"
+  line 0,1058.55 1043.55 21.6 "样"
+  line 0,1080.15 1065.15 21.6 "折"
+  line 0,1101.75 1086.75 21.6 "行，"
+  line 0,1123.35 1108.35 21.6 "再"
+  line 0,1144.95 1129.95 21.6 "接"
+  line 0,1166.55 1151.55 21.6 "一"
+  line 0,1188.15 1173.15 21.6 "句 "
+  line 0,1209.75 1194.75 21.6 "English "
+  line 0,1231.35 1216.35 21.6 "words，"
+  line 0,1252.95 1237.95 21.6 "结"
+  line 0,1274.55 1259.55 21.6 "尾。"
+text 0,1287.9,1,410.4 55.72 caret 311..409
+  line 0,1302.9 1287.9 21.6 "AVATAR "
+  line 0,1324.5 1309.5 21.6 "To "
+  line 0,1346.1 1331.1 21.6 "Wave "
+  line 0,1367.7 1352.7 21.6 "fi "
+  line 0,1389.3 1374.3 21.6 "fl "
+  line 0,1410.9 1395.9 21.6 "ffi "
+  line 0,1432.5 1417.5 21.6 "AVATAR "
+  line 0,1454.1 1439.1 21.6 "To "
+  line 0,1475.7 1460.7 21.6 "Wave "
+  line 0,1497.3 1482.3 21.6 "🚀 "
+  line 0,1518.9 1503.9 21.6 "斜"
+  line 0,1540.5 1525.5 21.6 "体 "
+  line 0,1562.1 1547.1 21.6 "slanted "
+  line 0,1583.7 1568.7 21.6 "🚀 "
+  line 0,1605.3 1590.3 21.6 "👩‍👩‍👧 "
+  line 0,1626.9 1611.9 21.6 "表"
+  line 0,1648.5 1633.5 21.6 "情 "
+  line 0,1670.1 1655.1 21.6 "* "
+  line 0,1691.7 1676.7 21.6 "escaped."
+text 0,1705.05,1,259.2 45.489 caret 411..469
+  line 0,1720.05 1705.05 21.6 "first "
+  line 0,1741.65 1726.65 21.6 "line "
+  line 0,1763.25 1748.25 21.6 "second "
+  line 0,1784.85 1769.85 21.6 "line "
+  line 0,1806.45 1791.45 21.6 "after "
+  line 0,1828.05 1813.05 21.6 "a "
+  line 0,1849.65 1834.65 21.6 "hard "
+  line 0,1871.25 1856.25 21.6 "break\n"
+  line 0,1892.85 1877.85 21.6 "and "
+  line 0,1914.45 1899.45 21.6 "a "
+  line 0,1936.05 1921.05 21.6 "soft "
+  line 0,1957.65 1942.65 21.6 "one"
+text 0,1971,1,324 103.273 caret 471..553
+  line 0,1986 1971 21.6 "An "
+  line 0,2007.6 1992.6 21.6 "<!-- "
+  line 0,2029.2 2014.2 21.6 "hidden "
+  line 0,2050.8 2035.8 21.6 "--"
+  line 0,2072.4 2057.4 21.6 "> "
+  line 0,2094 2079 21.6 "comment, "
+  line 0,2115.6 2100.6 21.6 "a "
+  line 0,2137.2 2122.2 21.6 "<span "
+  line 0,2158.8 2143.8 21.6 "class=\"x\">tag</"
+  line 0,2180.4 2165.4 21.6 "span> "
+  line 0,2202 2187 21.6 "and "
+  line 0,2223.6 2208.6 21.6 "[^1] "
+  line 0,2245.2 2230.2 21.6 "a "
+  line 0,2266.8 2251.8 21.6 "footnote "
+  line 0,2288.4 2273.4 21.6 "mark."
+text 0,2295,1,128.52 103.273 caret 555..596
+  line 0,2308 2295 18.36 "<div "
+  line 0,2326.36 2313.36 18.36 "align=\"center\">\n"
+  line 0,2344.72 2331.72 18.36 "an "
+  line 0,2363.08 2350.08 18.36 "HTML "
+  line 0,2381.44 2368.44 18.36 "block\n"
+  line 0,2399.8 2386.8 18.36 "</"
+  line 0,2418.16 2405.16 18.36 "div>"
+text 0,2423.52,1,43.2 28.602 caret 598..608
+  line 0,2438.52 2423.52 21.6 "[^1]: "
+  line 0,2460.12 2445.12 21.6 "note"

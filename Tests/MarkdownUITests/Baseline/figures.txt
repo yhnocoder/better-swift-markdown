@@ -1,0 +1,544 @@
+## figures 332 full
+widest 332
+size 332,1256.12
+blocks 0,0,332,194.75 0,201.5,332,231.504 0,439.754,332,69.877 0,516.381,332,74.4 0,597.531,332,295.477 0,899.758,332,114.5 0,1021.008,332,21.6 0,1049.358,332,206.755
+slot wide.png 0 0,4,332,186.75 -1 false false
+slot wide.png 1 0,205.5,332,186.75 -1 false false
+slot small.png 0 136,443.754,60,40 -1 false false
+slot small.png 1 44.213,520.381,99.6,66.4 -1 false false
+slot tall.png 0 99.6,601.531,132.8,265.6 -1 false false
+slot small.png 2 64.422,903.758,60,40 -1 false false
+slot loading.png 0 166,1032.802,0,0 -1 false false
+slot wide.png 2 17.55,1053.358,314.45,176.878 -1 false false
+text 0,0,332,194.75 332 caret 0..14
+  map 0..14x1
+  line 0,100.581 0 194.75 "￼"
+    1 332 SourceSerif4Roman-Regular 13.5 #211f1b:1 atom 332 100.581 94.169 false
+image wide.png 0 0,4,332,186.75 -1 false false
+text 0,201.5,332,231.504 332 caret 16..124
+  map 16..124x1
+  line 0,320.458 201.5 231.504 "￼"
+    1 332 SourceSerif4Roman-Regular 13.5 #211f1b:1 atom 332 118.958 112.546 false
+image wide.png 1 0,205.5,332,186.75 -1 false false
+figure 0,205.5,332,223.504 332,186.75 0 191.75
+  caption 332,29.754
+    line 0.861,11 332.828
+      15 77.896 SourceSerif4Roman-Regular 10.26 #625e56:1
+      4 23.88 SourceSerif4Roman-Regular_wght28A0000_opszA428F 10.26 #625e56:1 stroke 0.015
+      2 5.76 SourceSerif4Roman-Regular 10.26 #625e56:1
+      1 11.176 SourceSerif4Roman-Regular 10.26 #625e56:1 atom 11.176 9.24 0.122 false
+      2 5.76 SourceSerif4Roman-Regular 10.26 #625e56:1
+      1 34.711 SourceSerif4Roman-Regular 10.26 #625e56:1 atom 34.711 10 3.543 false
+      5 24.561 SourceSerif4Roman-Regular 10.26 #625e56:1
+      1 3 JetBrainsMono-Regular 11 #625e56:1 box #33331a:0.07 none 4 3 atom 3 0 0 false
+      4 26.8 JetBrainsMono-Regular 11 #625e56:1 box #33331a:0.07 none 4 3
+      1 3 JetBrainsMono-Regular 11 #625e56:1 box #33331a:0.07 none 4 3 atom 3 0 0 false
+      24 116.283 SourceSerif4Roman-Regular 10.26 #625e56:1
+    line 122.106,25.877 87.789
+      17 87.789 SourceSerif4Roman-Regular 10.26 #625e56:1
+text 0,439.754,332,69.877 60 caret 126..147
+  map 126..147x1
+  line 136,477.899 439.754 69.877 "￼"
+    1 60 SourceSerif4Roman-Regular 13.5 #211f1b:1 atom 60 38.145 31.732 false
+image small.png 0 136,443.754,60,40 -1 false false
+figure 136,443.754,60,61.877 60,40 0 45
+  caption 60,14.877
+    line 14.46,11 31.08
+      3 31.08 PingFangSC-Regular 10.26 #625e56:1
+text 0,516.381,332,74.4 306.2 caret 149..205
+  map 149..180x6 180..205x25
+  line 12.9,556.787 516.381 74.4 "Text ￼ around a narrowed image."
+    5 31.363 SourceSerif4Roman-Regular 13.5 #211f1b:1
+    1 99.6 SourceSerif4Roman-Regular 13.5 #211f1b:1 atom 99.6 40.406 33.994 false
+    25 175.237 SourceSerif4Roman-Regular 13.5 #211f1b:1
+image small.png 1 44.213,520.381,99.6,66.4 -1 false false
+text 0,597.531,332,295.477 132.8 caret 207..277
+  map 207..277x1
+  line 99.6,748.476 597.531 295.477 "￼"
+    1 132.8 SourceSerif4Roman-Regular 13.5 #211f1b:1 atom 132.8 150.945 144.532 false
+image tall.png 0 99.6,601.531,132.8,265.6 -1 false false
+figure 99.6,601.531,132.8,287.477 132.8,265.6 -99.6 270.6
+  caption 332,14.877
+    line 55.011,11 221.978
+      42 221.978 SourceSerif4Roman-Regular 10.26 #625e56:1
+text 0,899.758,332,114.5 298.494 caret 279..370
+  map 279..304x11 304..330x10 330..357x14 357..370x13
+  line 0,926.964 899.758 48 "Text with ￼ inside, "
+    10 64.472 SourceSerif4Roman-Regular 13.5 #211f1b:1
+    1 60 SourceSerif4Roman-Regular 13.5 #211f1b:1 atom 60 27.206 20.794 false
+    9 50.646 SourceSerif4Roman-Regular 13.5 #211f1b:1
+  line 0,967.589 947.758 33.25 "￼ missing and "
+    1 186.912 SourceSerif4Roman-Regular 13.5 #211f1b:1 atom 186.912 19.831 13.419 false
+    13 86.057 SourceSerif4Roman-Regular 13.5 #211f1b:1
+  line 0,1000.839 981.008 33.25 "￼ without alt."
+    1 219.444 SourceSerif4Roman-Regular 13.5 #211f1b:1 atom 219.444 19.831 13.419 false
+    13 79.05 SourceSerif4Roman-Regular 13.5 #211f1b:1
+image small.png 2 64.422,903.758,60,40 -1 false false
+figure 0,951.758,186.912,25.25 0,0 0 0
+  broken 148.912,17.25
+    line 0,12 148.912
+      27 148.912 SourceSerif4Roman-Regular 11.5 #9a958b:1
+figure 0,985.008,219.444,25.25 0,0 0 0
+  broken 181.444,17.25
+    line 0,12 181.444
+      32 181.444 SourceSerif4Roman-Regular 11.5 #9a958b:1
+text 0,1021.008,332,21.6 0 caret 372..395
+  map 372..395x1
+  line 166,1036.008 1021.008 21.6 "￼"
+    1 0 SourceSerif4Roman-Regular 13.5 #211f1b:1 atom 0 7.206 0.794 false
+image loading.png 0 166,1032.802,0,0 -1 false false
+bullet 1.55,1057.358,5,5 0 #9a958b:1
+text 17.55,1049.358,314.45,206.755 314.45 caret 399..425
+  map 399..425x1
+  line 17.55,1155.942 1049.358 206.755 "￼"
+    1 314.45 SourceSerif4Roman-Regular 13.5 #211f1b:1 atom 314.45 106.584 100.171 false
+image wide.png 2 17.55,1053.358,314.45,176.878 -1 false false
+figure 17.55,1053.358,314.45,198.755 314.45,176.878 0 181.878
+  caption 314.45,14.877
+    line 138.244,11 37.961
+      9 37.961 SourceSerif4Roman-Regular 10.26 #625e56:1
+## figures 332 plain
+widest 332
+size 332,1256.12
+blocks 0,0,332,194.75 0,201.5,332,231.504 0,439.754,332,69.877 0,516.381,332,74.4 0,597.531,332,295.477 0,899.758,332,114.5 0,1021.008,332,21.6 0,1049.358,332,206.755
+slot wide.png 0 0,4,332,186.75 -1 false false
+slot wide.png 1 0,205.5,332,186.75 -1 false false
+slot small.png 0 136,443.754,60,40 -1 false false
+slot small.png 1 45.263,520.381,99.6,66.4 -1 false false
+slot tall.png 0 99.6,601.531,132.8,265.6 -1 false false
+slot small.png 2 63.472,903.758,60,40 -1 false false
+slot loading.png 0 166,1032.802,0,0 -1 false false
+slot wide.png 2 17.55,1053.358,314.45,176.878 -1 false false
+text 0,0,332,194.75 332 caret 0..14
+  map 0..14x1
+  line 0,100.581 0 194.75 "￼"
+    1 332 SourceSerif4Roman-Regular 13.5 #211f1b:1 atom 332 100.581 94.169 false
+image wide.png 0 0,4,332,186.75 -1 false false
+text 0,201.5,332,231.504 332 caret 16..124
+  map 16..124x1
+  line 0,320.458 201.5 231.504 "￼"
+    1 332 SourceSerif4Roman-Regular 13.5 #211f1b:1 atom 332 118.958 112.546 false
+image wide.png 1 0,205.5,332,186.75 -1 false false
+figure 0,205.5,332,223.504 332,186.75 0 191.75
+  caption 332,29.754
+    line 3.611,11 327.228
+      15 76.396 SourceSerif4Roman-Regular 10.26 #625e56:1
+      4 23.48 SourceSerif4Roman-Regular_wght28A0000_opszA428F 10.26 #625e56:1
+      2 5.56 SourceSerif4Roman-Regular 10.26 #625e56:1
+      1 11.176 SourceSerif4Roman-Regular 10.26 #625e56:1 atom 11.176 9.24 0.122 false
+      2 5.56 SourceSerif4Roman-Regular 10.26 #625e56:1
+      1 34.711 SourceSerif4Roman-Regular 10.26 #625e56:1 atom 34.711 10 3.543 false
+      5 24.061 SourceSerif4Roman-Regular 10.26 #625e56:1
+      1 3 JetBrainsMono-Regular 11 #625e56:1 box #33331a:0.07 none 4 3 atom 3 0 0 false
+      4 26.4 JetBrainsMono-Regular 11 #625e56:1 box #33331a:0.07 none 4 3
+      1 3 JetBrainsMono-Regular 11 #625e56:1 box #33331a:0.07 none 4 3 atom 3 0 0 false
+      24 113.883 SourceSerif4Roman-Regular 10.26 #625e56:1
+    line 122.956,25.877 86.089
+      17 86.089 SourceSerif4Roman-Regular 10.26 #625e56:1
+text 0,439.754,332,69.877 60 caret 126..147
+  map 126..147x1
+  line 136,477.899 439.754 69.877 "￼"
+    1 60 SourceSerif4Roman-Regular 13.5 #211f1b:1 atom 60 38.145 31.732 false
+image small.png 0 136,443.754,60,40 -1 false false
+figure 136,443.754,60,61.877 60,40 0 45
+  caption 60,14.877
+    line 14.61,11 30.78
+      3 30.78 PingFangSC-Regular 10.26 #625e56:1
+text 0,516.381,332,74.4 303.2 caret 149..205
+  map 149..180x6 180..205x25
+  line 14.4,556.787 516.381 74.4 "Text ￼ around a narrowed image."
+    5 30.863 SourceSerif4Roman-Regular 13.5 #211f1b:1
+    1 99.6 SourceSerif4Roman-Regular 13.5 #211f1b:1 atom 99.6 40.406 33.994 false
+    25 172.737 SourceSerif4Roman-Regular 13.5 #211f1b:1
+image small.png 1 45.263,520.381,99.6,66.4 -1 false false
+text 0,597.531,332,295.477 132.8 caret 207..277
+  map 207..277x1
+  line 99.6,748.476 597.531 295.477 "￼"
+    1 132.8 SourceSerif4Roman-Regular 13.5 #211f1b:1 atom 132.8 150.945 144.532 false
+image tall.png 0 99.6,601.531,132.8,265.6 -1 false false
+figure 99.6,601.531,132.8,287.477 132.8,265.6 -99.6 270.6
+  caption 332,14.877
+    line 57.111,11 217.778
+      42 217.778 SourceSerif4Roman-Regular 10.26 #625e56:1
+text 0,899.758,332,114.5 293.994 caret 279..370
+  map 279..304x11 304..330x10 330..357x14 357..370x13
+  line 0,926.964 899.758 48 "Text with ￼ inside, "
+    10 63.472 SourceSerif4Roman-Regular 13.5 #211f1b:1
+    1 60 SourceSerif4Roman-Regular 13.5 #211f1b:1 atom 60 27.206 20.794 false
+    9 49.746 SourceSerif4Roman-Regular 13.5 #211f1b:1
+  line 0,967.589 947.758 33.25 "￼ missing and "
+    1 184.212 SourceSerif4Roman-Regular 13.5 #211f1b:1 atom 184.212 19.831 13.419 false
+    13 84.757 SourceSerif4Roman-Regular 13.5 #211f1b:1
+  line 0,1000.839 981.008 33.25 "￼ without alt."
+    1 216.244 SourceSerif4Roman-Regular 13.5 #211f1b:1 atom 216.244 19.831 13.419 false
+    13 77.75 SourceSerif4Roman-Regular 13.5 #211f1b:1
+image small.png 2 63.472,903.758,60,40 -1 false false
+figure 0,951.758,184.212,25.25 0,0 0 0
+  broken 146.212,17.25
+    line 0,12 146.212
+      27 146.212 SourceSerif4Roman-Regular 11.5 #9a958b:1
+figure 0,985.008,216.244,25.25 0,0 0 0
+  broken 178.244,17.25
+    line 0,12 178.244
+      32 178.244 SourceSerif4Roman-Regular 11.5 #9a958b:1
+text 0,1021.008,332,21.6 0 caret 372..395
+  map 372..395x1
+  line 166,1036.008 1021.008 21.6 "￼"
+    1 0 SourceSerif4Roman-Regular 13.5 #211f1b:1 atom 0 7.206 0.794 false
+image loading.png 0 166,1032.802,0,0 -1 false false
+bullet 1.55,1057.358,5,5 0 #9a958b:1
+text 17.55,1049.358,314.45,206.755 314.45 caret 399..425
+  map 399..425x1
+  line 17.55,1155.942 1049.358 206.755 "￼"
+    1 314.45 SourceSerif4Roman-Regular 13.5 #211f1b:1 atom 314.45 106.584 100.171 false
+image wide.png 2 17.55,1053.358,314.45,176.878 -1 false false
+figure 17.55,1053.358,314.45,198.755 314.45,176.878 0 181.878
+  caption 314.45,14.877
+    line 138.694,11 37.061
+      9 37.061 SourceSerif4Roman-Regular 10.26 #625e56:1
+## figures 170 plain
+widest 216.244
+size 170,936.9
+blocks 0,0,170,103.625 0,110.375,170,155.256 0,272.381,170,69.877 0,349.008,170,63.6 0,419.358,170,180.754 0,606.862,170,179.3 0,792.912,170,21.6 0,821.262,170,115.63
+slot wide.png 0 0,4,170,95.625 -1 false false
+slot wide.png 1 0,114.375,170,95.625 -1 false false
+slot small.png 0 55,276.381,60,40 -1 false false
+slot small.png 1 44.713,353.008,51,34 -1 false false
+slot tall.png 0 51,423.358,68,136 -1 false false
+slot small.png 2 63.472,610.862,60,40 -1 false false
+slot loading.png 0 85,804.706,0,0 -1 false false
+slot wide.png 2 17.55,825.262,152.45,85.753 -1 false false
+text 0,0,170,103.625 170 caret 0..14
+  line 0,55.019 0 103.625 "￼"
+image wide.png 0 0,4,170,95.625 -1 false false
+text 0,110.375,170,155.256 170 caret 16..124
+  line 0,191.209 110.375 155.256 "￼"
+image wide.png 1 0,114.375,170,95.625 -1 false false
+figure 0,114.375,170,147.256 170,95.625 0 100.625
+  caption 170,44.631
+    line 6.558,11 159.333
+    line 2.277,25.877 167.895
+    line 41.956,40.754 86.089
+text 0,272.381,170,69.877 60 caret 126..147
+  line 55,310.526 272.381 69.877 "￼"
+image small.png 0 55,276.381,60,40 -1 false false
+figure 55,276.381,60,61.877 60,40 0 45
+  caption 60,14.877
+    line 14.61,11 30.78
+text 0,349.008,170,63.6 142.299 caret 149..205
+  line 13.85,373.214 349.008 42 "Text ￼ around a "
+  line 30.448,406.008 391.008 21.6 "narrowed image."
+image small.png 1 44.713,353.008,51,34 -1 false false
+text 0,419.358,170,180.754 68 caret 207..277
+  line 51,512.941 419.358 180.754 "￼"
+image tall.png 0 51,423.358,68,136 -1 false false
+figure 51,423.358,68,172.754 68,136 -51 141
+  caption 170,29.754
+    line 4.952,11 162.544
+    line 57.383,25.877 55.233
+text 0,606.862,170,179.3 216.244 caret 279..370
+  line 0,634.068 606.862 48 "Text with ￼ "
+  line 0,669.862 654.862 21.6 "inside, "
+  line 0,696.293 676.462 33.25 "￼ "
+  line 0,724.712 709.712 21.6 "missing and "
+  line 0,751.143 731.312 33.25 "￼ "
+  line 0,779.562 764.562 21.6 "without alt."
+image small.png 2 63.472,610.862,60,40 -1 false false
+figure 0,680.462,184.212,25.25 0,0 0 0
+  broken 146.212,17.25
+    line 0,12 146.212
+figure 0,735.312,216.244,25.25 0,0 0 0
+  broken 178.244,17.25
+    line 0,12 178.244
+text 0,792.912,170,21.6 0 caret 372..395
+  line 85,807.912 792.912 21.6 "￼"
+image loading.png 0 85,804.706,0,0 -1 false false
+bullet 1.55,829.262,5,5 0 #9a958b:1
+text 17.55,821.262,152.45,115.63 152.45 caret 399..425
+  line 17.55,882.283 821.262 115.63 "￼"
+image wide.png 2 17.55,825.262,152.45,85.753 -1 false false
+figure 17.55,825.262,152.45,107.63 152.45,85.753 0 90.753
+  caption 152.45,14.877
+    line 57.694,11 37.061
+## figures 640 centred
+widest 640
+size 640,2035.74
+blocks 0,0,640,368 0,374.75,640,389.877 0,771.377,640,69.877 0,848.004,640,136 0,990.754,640,541.877 0,1539.381,640,81.25 0,1627.381,640,21.6 0,1655.731,640,380.005
+slot wide.png 0 0,4,640,360 -1 false false
+slot wide.png 1 0,378.75,640,360 -1 false false
+slot small.png 0 290,775.377,60,40 -1 false false
+slot small.png 1 153.063,852.004,192,128 -1 false false
+slot tall.png 0 192,994.754,256,512 -1 false false
+slot small.png 2 163.977,1543.381,60,40 -1 false false
+slot loading.png 0 320,1639.175,0,0 -1 false false
+slot wide.png 2 17.55,1659.731,622.45,350.128 -1 false false
+text 0,0,640,368 640 caret 0..14
+  line 0,187.206 0 368 "￼"
+image wide.png 0 0,4,640,360 -1 false false
+text 0,374.75,640,389.877 640 caret 16..124
+  line 0,572.895 374.75 389.877 "￼"
+image wide.png 1 0,378.75,640,360 -1 false false
+figure 0,378.75,640,381.877 640,360 0 365
+  caption 640,14.877
+    line 113.342,11 413.316
+text 0,771.377,640,69.877 60 caret 126..147
+  line 290,809.522 771.377 69.877 "￼"
+image small.png 0 290,775.377,60,40 -1 false false
+figure 290,775.377,60,61.877 60,40 0 45
+  caption 60,14.877
+    line 14.61,11 30.78
+text 0,848.004,640,136 395.6 caret 149..205
+  line 122.2,919.21 848.004 136 "Text ￼ around a narrowed image."
+image small.png 1 153.063,852.004,192,128 -1 false false
+text 0,990.754,640,541.877 256 caret 207..277
+  line 192,1264.899 990.754 541.877 "￼"
+image tall.png 0 192,994.754,256,512 -1 false false
+figure 192,994.754,256,533.877 256,512 -192 517
+  caption 640,14.877
+    line 211.111,11 217.778
+text 0,1539.381,640,81.25 438.989 caret 279..370
+  line 100.505,1566.587 1539.381 48 "Text with ￼ inside, ￼ missing and "
+  line 173.003,1607.212 1587.381 33.25 "￼ without alt."
+image small.png 2 163.977,1543.381,60,40 -1 false false
+figure 273.723,1550.756,184.212,25.25 0,0 0 0
+  broken 146.212,17.25
+    line 0,12 146.212
+figure 173.003,1591.381,216.244,25.25 0,0 0 0
+  broken 178.244,17.25
+    line 0,12 178.244
+text 0,1627.381,640,21.6 0 caret 372..395
+  line 320,1642.381 1627.381 21.6 "￼"
+image loading.png 0 320,1639.175,0,0 -1 false false
+bullet 1.55,1663.731,5,5 0 #9a958b:1
+text 17.55,1655.731,622.45,380.005 622.45 caret 399..425
+  line 17.55,1848.94 1655.731 380.005 "￼"
+image wide.png 2 17.55,1659.731,622.45,350.128 -1 false false
+figure 17.55,1659.731,622.45,372.005 622.45,350.128 0 355.128
+  caption 622.45,14.877
+    line 292.694,11 37.061
+## figures natural plain
+widest 40000
+size 40000,101642.36
+blocks 0,0,100000,458 0,464.75,100000,479.877 0,951.377,100000,69.877 0,1028.004,100000,20008 0,21042.754,100000,80029.877 0,101079.381,100000,48 0,101134.131,100000,21.6 0,101162.481,100000,479.877
+slot wide.png 0 49600,4,800,450 -1 false false
+slot wide.png 1 49600,468.75,800,450 -1 false false
+slot small.png 0 49970,955.377,60,40 -1 false false
+slot small.png 1 34929.063,1032.004,30000,20000 -1 false false
+slot tall.png 0 30000,21046.754,40000,80000 -1 false false
+slot small.png 2 63.472,101083.381,60,40 -1 false false
+slot loading.png 0 50000,101145.925,0,0 -1 false false
+slot wide.png 2 17.55,101166.481,800,450 -1 false false
+text 0,0,100000,458 800 caret 0..14
+  line 49600,232.206 0 458 "￼"
+image wide.png 0 49600,4,800,450 -1 false false
+text 0,464.75,100000,479.877 800 caret 16..124
+  line 49600,707.895 464.75 479.877 "￼"
+image wide.png 1 49600,468.75,800,450 -1 false false
+figure 49600,468.75,800,471.877 800,450 0 455
+  caption 800,14.877
+    line 193.342,11 413.316
+text 0,951.377,100000,69.877 60 caret 126..147
+  line 49970,989.522 951.377 69.877 "￼"
+image small.png 0 49970,955.377,60,40 -1 false false
+figure 49970,955.377,60,61.877 60,40 0 45
+  caption 60,14.877
+    line 14.61,11 30.78
+text 0,1028.004,100000,20008 30203.6 caret 149..205
+  line 34898.2,11035.21 1028.004 20008 "Text ￼ around a narrowed image."
+image small.png 1 34929.063,1032.004,30000,20000 -1 false false
+text 0,21042.754,100000,80029.877 40000 caret 207..277
+  line 30000,61060.899 21042.754 80029.877 "￼"
+image tall.png 0 30000,21046.754,40000,80000 -1 false false
+figure 30000,21046.754,40000,80021.877 40000,80000 -30000 80005
+  caption 100000,14.877
+    line 49891.111,11 217.778
+text 0,101079.381,100000,48 736.18 caret 279..370
+  line 0,101106.587 101079.381 48 "Text with ￼ inside, ￼ missing and ￼ without alt."
+image small.png 2 63.472,101083.381,60,40 -1 false false
+figure 173.217,101090.756,184.212,25.25 0,0 0 0
+  broken 146.212,17.25
+    line 0,12 146.212
+figure 442.186,101090.756,216.244,25.25 0,0 0 0
+  broken 178.244,17.25
+    line 0,12 178.244
+text 0,101134.131,100000,21.6 0 caret 372..395
+  line 50000,101149.131 101134.131 21.6 "￼"
+image loading.png 0 50000,101145.925,0,0 -1 false false
+bullet 1.55,101170.481,5,5 0 #9a958b:1
+text 17.55,101162.481,99982.45,479.877 800 caret 399..425
+  line 17.55,101405.626 101162.481 479.877 "￼"
+image wide.png 2 17.55,101166.481,800,450 -1 false false
+figure 17.55,101166.481,800,471.877 800,450 0 455
+  caption 800,14.877
+    line 381.469,11 37.061
+## figures 1 plain
+widest 216.244
+size 1,2089.04
+blocks 0,0,1,21.6 0,28.35,1,923.059 0,958.159,1,60.298 0,1025.207,1,129.6 0,1161.557,1,536.495 0,1704.802,1,239.3 0,1950.852,1,21.6 0,1979.202,1,109.83
+slot wide.png 0 0,11.513,1,0.563 -1 false false
+slot wide.png 1 0,32.35,1,0.563 -1 false false
+slot small.png 0 0,962.159,1,0.667 -1 false false
+slot small.png 1 0.35,1058.501,0.3,0.2 -1 false false
+slot tall.png 0 0.3,1165.557,0.4,0.8 -1 false false
+slot small.png 2 0,1759.463,1,0.667 -1 false false
+slot loading.png 0 0.5,1962.646,0,0 -1 false false
+slot wide.png 2 1,1973.893,16.55,9.309 -1 false false
+text 0,0,1,21.6 1 caret 0..14
+  line 0,15 0 21.6 "￼"
+image wide.png 0 0,11.513,1,0.563 -1 false false
+text 0,28.35,1,923.059 1 caret 16..124
+  line 0,493.086 28.35 923.059 "￼"
+image wide.png 1 0,32.35,1,0.563 -1 false false
+figure 0,32.35,1,915.059 1,0.563 0 5.563
+  caption 1,907.497
+    line -3.306,11 10.061
+    line -2.27,25.877 5.54
+    line -2.271,40.754 5.542
+    line -2.802,55.631 6.603
+    line -1.446,70.508 3.892
+    line -1.287,85.385 3.574
+    line -2.562,100.262 6.124
+    line -2.917,115.139 9.283
+    line -4.019,130.016 9.038
+    line -1.287,144.893 3.574
+    line -1.446,159.77 3.892
+    line -2.912,174.647 9.273
+    line -2.907,189.524 6.814
+    line -2.644,204.401 6.288
+    line -1.331,219.278 3.662
+    line -2.858,234.155 6.716
+    line -1.056,249.032 5.56
+    line -5.088,263.909 11.176
+    line -1.056,278.786 5.56
+    line -16.856,293.663 37.16
+    line -2.369,308.54 5.737
+    line -2.917,323.417 6.834
+    line -2.796,338.294 9.041
+    line -1,353.171 3
+    line -2.8,368.048 6.6
+    line -2.8,382.925 6.6
+    line -2.8,397.802 6.6
+    line -2.8,412.679 6.6
+    line -1,427.556 5.449
+    line -1.446,442.433 3.892
+    line -2.912,457.31 6.824
+    line -2.373,472.187 5.747
+    line -1.446,487.064 6.341
+    line -1.287,501.941 3.574
+    line -1.985,516.818 7.418
+    line -1.287,531.695 3.574
+    line -2.562,546.572 6.124
+    line -2.917,561.449 6.834
+    line -2.482,576.326 8.413
+    line -2.308,591.203 5.616
+    line -2.917,606.08 6.834
+    line -2.552,620.957 6.105
+    line -2.811,635.834 6.622
+    line -2.389,650.711 5.778
+    line -2.912,665.588 9.273
+    line -1.446,680.465 3.892
+    line -2.562,695.342 8.573
+    line -4.019,710.219 9.038
+    line -1.888,725.096 4.777
+    line -2.271,739.973 5.542
+    line -2.811,754.85 9.072
+    line -1.287,769.727 3.574
+    line -2.917,784.604 9.283
+    line -1.287,799.481 3.574
+    line -1.446,814.358 3.892
+    line -1.985,829.235 7.418
+    line -4.019,844.112 9.038
+    line -1.287,858.989 3.574
+    line -2.796,873.866 6.592
+    line -1.446,888.743 3.892
+    line -2.912,903.62 6.824
+text 0,958.159,1,60.298 1 caret 126..147
+  line 0,991.515 958.159 60.298 "￼"
+image small.png 0 0,962.159,1,0.667 -1 false false
+figure 0,962.159,1,52.298 1,0.667 0 5.667
+  caption 1,44.631
+    line -4.63,11 10.26
+    line -4.63,25.877 10.26
+    line -4.63,40.754 10.26
+text 0,1025.207,1,129.6 62.829 caret 149..205
+  line 0,1040.207 1025.207 21.6 "Text "
+  line 0.35,1061.807 1046.807 21.6 "￼ "
+  line 0,1083.407 1068.407 21.6 "around "
+  line 0,1105.007 1090.007 21.6 "a "
+  line 0,1126.607 1111.607 21.6 "narrowed "
+  line 0,1148.207 1133.207 21.6 "image."
+image small.png 1 0.35,1058.501,0.3,0.2 -1 false false
+text 0,1161.557,1,536.495 0.4 caret 207..277
+  line 0.3,1433.011 1161.557 536.495 "￼"
+image tall.png 0 0.3,1165.557,0.4,0.8 -1 false false
+figure 0.3,1165.557,0.4,528.495 0.4,0.8 -0.3 5.8
+  caption 1,520.695
+    line -3.488,11 7.976
+    line -2.369,25.877 5.737
+    line -1.941,40.754 4.881
+    line -1.889,55.631 4.779
+    line -2.562,70.508 6.124
+    line -3.958,85.385 8.916
+    line -2.308,100.262 5.616
+    line -2.796,115.139 6.592
+    line -1.056,130.016 5.56
+    line -2.27,144.893 5.54
+    line -2.271,159.77 5.542
+    line -2.802,174.647 6.603
+    line -1.446,189.524 3.892
+    line -1.287,204.401 3.574
+    line -2.562,219.278 6.124
+    line -2.917,234.155 6.834
+    line -2.308,249.032 5.616
+    line -2.796,263.909 9.041
+    line -2.373,278.786 5.747
+    line -1.985,293.663 7.418
+    line -4.019,308.54 9.038
+    line -1.287,323.417 3.574
+    line -2.796,338.294 6.592
+    line -2.308,353.171 8.065
+    line -2.373,368.048 5.747
+    line -1.985,382.925 7.418
+    line -1.446,397.802 3.892
+    line -2.912,412.679 6.824
+    line -2.308,427.556 8.065
+    line -2.806,442.433 6.611
+    line -2.562,457.31 6.124
+    line -2.62,472.187 6.239
+    line -2.743,487.064 8.934
+    line -1.287,501.941 3.574
+    line -1.985,516.818 4.969
+text 0,1704.802,1,239.3 216.244 caret 279..370
+  line 0,1719.802 1704.802 21.6 "Text "
+  line 0,1741.402 1726.402 21.6 "with "
+  line 0,1763.002 1748.002 21.6 "￼ "
+  line 0,1784.602 1769.602 21.6 "inside, "
+  line 0,1811.033 1791.202 33.25 "￼ "
+  line 0,1839.452 1824.452 21.6 "missing "
+  line 0,1861.052 1846.052 21.6 "and "
+  line 0,1887.483 1867.652 33.25 "￼ "
+  line 0,1915.902 1900.902 21.6 "without "
+  line 0,1937.502 1922.502 21.6 "alt."
+image small.png 2 0,1759.463,1,0.667 -1 false false
+figure 0,1795.202,184.212,25.25 0,0 0 0
+  broken 146.212,17.25
+    line 0,12 146.212
+figure 0,1871.652,216.244,25.25 0,0 0 0
+  broken 178.244,17.25
+    line 0,12 178.244
+text 0,1950.852,1,21.6 0 caret 372..395
+  line 0.5,1965.852 1950.852 21.6 "￼"
+image loading.png 0 0.5,1962.646,0,0 -1 false false
+bullet 1.55,1987.202,5,5 0 #9a958b:1
+text 1,1979.202,16.55,109.83 0 caret 399..425
+  line 17.55,2037.323 1979.202 109.83 "￼"
+image wide.png 2 1,1973.893,16.55,9.309 -1 false false
+figure 1,1983.202,16.55,101.83 -16.55,-9.309 0 -4.309
+  caption -16.55,104.139
+    line -10.062,11 3.574
+    line -11.692,25.877 9.283
+    line -11.148,40.754 8.196
+    line -10.062,55.631 3.574
+    line -10.062,70.508 3.574
+    line -10.76,85.385 4.969
+    line -10.221,100.262 3.892

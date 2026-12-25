@@ -1,0 +1,240 @@
+## headings 332 full
+widest 329.696
+size 332,295.41
+blocks 0,0,332,60.75 0,66.75,332,23.692 0,94.443,332,21.6 0,118.042,332,20.79 0,142.832,332,18.9 0,163.733,332,18.9 0,184.633,332,37.8 0,226.433,332,30.375 0,264.808,332,1 0,273.808,332,21.6
+text 0,0,332,60.75 317.952 caret 2..30
+  map 2..24x22 25..25x1 25..29x5
+  line 0,24 0 30.375 "Heading One 一级标题 with ￼"
+    22 314.952 PingFangSC-Semibold 24.3 #7a1f1b:1
+    1 3 JetBrainsMono-Regular 11 #7a1f1b:1 box #33331a:0.07 none 4 3 atom 3 0 0 false
+  line 0,54.375 30.375 30.375 "code￼"
+    4 25.428 JetBrainsMono-Regular 11 #7a1f1b:1 box #33331a:0.07 none 4 3
+    1 3 JetBrainsMono-Regular 11 #7a1f1b:1 box #33331a:0.07 none 4 3 atom 3 0 0 false
+text 0,66.75,332,23.692 188.452 caret 35..51
+  map 35..51x16
+  line 0,84.75 66.75 23.693 "Heading Two 二级标题"
+    12 115.152 SourceSerif4Roman-SemiBold 18.225 #7a1f1b:1
+    4 73.3 PingFangSC-Regular 18.225 #7a1f1b:1
+text 0,94.443,332,21.6 105.024 caret 53..69
+  map 53..69x16
+  line 0,109.443 94.443 21.6 "Paragraph after."
+    16 105.024 SourceSerif4Roman-Regular 13.5 #211f1b:1
+text 0,118.042,332,20.79 181.523 caret 75..118
+  map 75..83x8 85..90x5 92..99x7 100..104x4
+  link 20 4 https://x.y
+  line 0,133.043 118.042 20.79 "Heading Three and a link"
+    8 63.911 SourceSerif4Roman-SemiBold 14.85 #7a1f1b:1
+    5 42.827 SourceSerif4Roman-Regular_wght28A0000_opszED999 14.85 #7a1f1b:1 stroke 0.015
+    7 45.875 SourceSerif4Roman-SemiBold 14.85 #7a1f1b:1
+    4 28.91 SourceSerif4Roman-SemiBold 14.85 #2e5d86:1 underline #2e5d86:0.4
+text 0,142.832,332,18.9 90.063 caret 125..137
+  map 125..137x12
+  line 0,155.832 142.832 18.9 "Heading Four"
+    12 90.063 SourceSerif4Roman-SemiBold 13.5 #7a1f1b:1
+text 0,163.733,332,18.9 86.61 caret 145..157
+  map 145..157x12
+  line 0,176.733 163.733 18.9 "Heading Five"
+    12 86.61 SourceSerif4Roman-SemiBold 13.5 #7a1f1b:1
+text 0,184.633,332,37.8 329.696 caret 166..244
+  map 166..244x78
+  line 0,197.633 184.633 18.9 "Heading Six with a long title that has to wrap onto "
+    52 332.88 SourceSerif4Roman-SemiBold 13.5 #7a1f1b:1
+  line 0,216.533 203.533 18.9 "another line in this width"
+    26 168.842 SourceSerif4Roman-SemiBold 13.5 #7a1f1b:1
+text 0,226.433,332,30.375 64.614 caret 248..253
+  map 248..253x5
+  line 0,250.433 226.433 30.375 "Again"
+    5 64.614 PingFangSC-Semibold 24.3 #7a1f1b:1
+fill 0,264.808,332,1 0 #33331a:0.16
+text 0,273.808,332,21.6 91.839 caret 260..275
+  map 260..275x15
+  line 0,288.808 273.808 21.6 "After the rule."
+    15 91.839 SourceSerif4Roman-Regular 13.5 #211f1b:1
+## headings 332 plain
+widest 329.475
+size 332,265.04
+blocks 0,0,332,30.375 0,36.375,332,23.693 0,64.067,332,21.6 0,87.667,332,20.79 0,112.457,332,18.9 0,133.358,332,18.9 0,154.258,332,37.8 0,196.058,332,30.375 0,234.433,332,1 0,243.433,332,21.6
+text 0,0,332,30.375 329.475 caret 2..30
+  map 2..24x22 25..25x1 25..29x5
+  line 0,23 0 30.375 "Heading One 一级标题 with ￼code￼"
+    12 143.561 SourceSerif4Roman-SemiBold 24.3 #211f1b:1
+    4 96.228 PingFangSC-Regular 24.3 #211f1b:1
+    6 58.258 SourceSerif4Roman-SemiBold 24.3 #211f1b:1
+    1 3 JetBrainsMono-Regular 11 #211f1b:1 box #33331a:0.07 none 4 3 atom 3 0 0 false
+    4 25.428 JetBrainsMono-Regular 11 #211f1b:1 box #33331a:0.07 none 4 3
+    1 3 JetBrainsMono-Regular 11 #211f1b:1 box #33331a:0.07 none 4 3 atom 3 0 0 false
+text 0,36.375,332,23.693 186.852 caret 35..51
+  map 35..51x16
+  line 0,54.375 36.375 23.693 "Heading Two 二级标题"
+    12 113.952 SourceSerif4Roman-SemiBold 18.225 #211f1b:1
+    4 72.9 PingFangSC-Regular 18.225 #211f1b:1
+text 0,64.067,332,21.6 103.424 caret 53..69
+  map 53..69x16
+  line 0,79.068 64.067 21.6 "Paragraph after."
+    16 103.424 SourceSerif4Roman-Regular 13.5 #211f1b:1
+text 0,87.667,332,20.79 179.123 caret 75..118
+  map 75..83x8 85..90x5 92..99x7 100..104x4
+  link 20 4 https://x.y
+  line 0,102.667 87.667 20.79 "Heading Three and a link"
+    8 63.111 SourceSerif4Roman-SemiBold 14.85 #211f1b:1
+    5 42.327 SourceSerif4Roman-Regular_wght28A0000_opszED999 14.85 #211f1b:1
+    7 45.175 SourceSerif4Roman-SemiBold 14.85 #211f1b:1
+    4 28.51 SourceSerif4Roman-SemiBold 14.85 #2e5d86:1 underline #2e5d86:0.4
+text 0,112.457,332,18.9 88.863 caret 125..137
+  map 125..137x12
+  line 0,125.457 112.457 18.9 "Heading Four"
+    12 88.863 SourceSerif4Roman-SemiBold 13.5 #211f1b:1
+text 0,133.358,332,18.9 85.41 caret 145..157
+  map 145..157x12
+  line 0,146.358 133.358 18.9 "Heading Five"
+    12 85.41 SourceSerif4Roman-SemiBold 13.5 #211f1b:1
+text 0,154.258,332,37.8 324.596 caret 166..244
+  map 166..244x78
+  line 0,167.258 154.258 18.9 "Heading Six with a long title that has to wrap onto "
+    52 327.68 SourceSerif4Roman-SemiBold 13.5 #211f1b:1
+  line 0,186.158 173.158 18.9 "another line in this width"
+    26 166.242 SourceSerif4Roman-SemiBold 13.5 #211f1b:1
+text 0,196.058,332,30.375 61.715 caret 248..253
+  map 248..253x5
+  line 0,219.058 196.058 30.375 "Again"
+    5 61.715 SourceSerif4Roman-SemiBold 24.3 #211f1b:1
+fill 0,234.433,332,1 0 #33331a:0.16
+text 0,243.433,332,21.6 90.339 caret 260..275
+  map 260..275x15
+  line 0,258.433 243.433 21.6 "After the rule."
+    15 90.339 SourceSerif4Roman-Regular 13.5 #211f1b:1
+## headings 170 plain
+widest 168.627
+size 170,358.79
+blocks 0,0,170,60.75 0,66.75,170,47.385 0,118.135,170,21.6 0,141.735,170,41.58 0,187.315,170,18.9 0,208.215,170,18.9 0,229.115,170,56.7 0,289.815,170,30.375 0,328.19,170,1 0,337.19,170,21.6
+text 0,0,170,60.75 167.618 caret 2..30
+  line 0,23 0 30.375 "Heading One 一"
+  line 0,53.375 30.375 30.375 "级标题 with ￼code￼"
+text 0,66.75,170,47.385 168.627 caret 35..51
+  line 0,84.75 66.75 23.693 "Heading Two 二级标"
+  line 0,108.443 90.443 23.693 "题"
+text 0,118.135,170,21.6 103.424 caret 53..69
+  line 0,133.135 118.135 21.6 "Paragraph after."
+text 0,141.735,170,41.58 147.234 caret 75..118
+  line 0,156.735 141.735 20.79 "Heading Three and a "
+  line 0,177.525 162.525 20.79 "link"
+text 0,187.315,170,18.9 88.863 caret 125..137
+  line 0,200.315 187.315 18.9 "Heading Four"
+text 0,208.215,170,18.9 85.41 caret 145..157
+  line 0,221.215 208.215 18.9 "Heading Five"
+text 0,229.115,170,56.7 167.317 caret 166..244
+  line 0,242.115 229.115 18.9 "Heading Six with a long "
+  line 0,261.015 248.015 18.9 "title that has to wrap onto "
+  line 0,279.915 266.915 18.9 "another line in this width"
+text 0,289.815,170,30.375 61.715 caret 248..253
+  line 0,312.815 289.815 30.375 "Again"
+fill 0,328.19,170,1 0 #33331a:0.16
+text 0,337.19,170,21.6 90.339 caret 260..275
+  line 0,352.19 337.19 21.6 "After the rule."
+## headings 640 centred
+widest 493.922
+size 640,246.14
+blocks 0,0,640,30.375 0,36.375,640,23.693 0,64.067,640,21.6 0,87.667,640,20.79 0,112.457,640,18.9 0,133.358,640,18.9 0,154.258,640,18.9 0,177.158,640,30.375 0,215.533,640,1 0,224.533,640,21.6
+text 0,0,640,30.375 329.475 caret 2..30
+  line 155.263,23 0 30.375 "Heading One 一级标题 with ￼code￼"
+text 0,36.375,640,23.693 186.852 caret 35..51
+  line 226.574,54.375 36.375 23.693 "Heading Two 二级标题"
+text 0,64.067,640,21.6 103.424 caret 53..69
+  line 268.288,79.068 64.067 21.6 "Paragraph after."
+text 0,87.667,640,20.79 179.123 caret 75..118
+  line 230.438,102.667 87.667 20.79 "Heading Three and a link"
+text 0,112.457,640,18.9 88.863 caret 125..137
+  line 275.569,125.457 112.457 18.9 "Heading Four"
+text 0,133.358,640,18.9 85.41 caret 145..157
+  line 277.295,146.358 133.358 18.9 "Heading Five"
+text 0,154.258,640,18.9 493.922 caret 166..244
+  line 73.039,167.258 154.258 18.9 "Heading Six with a long title that has to wrap onto another line in this width"
+text 0,177.158,640,30.375 61.715 caret 248..253
+  line 289.143,200.158 177.158 30.375 "Again"
+fill 0,215.533,640,1 0 #33331a:0.16
+text 0,224.533,640,21.6 90.339 caret 260..275
+  line 274.831,239.533 224.533 21.6 "After the rule."
+## headings natural plain
+widest 493.922
+size 494,246.14
+blocks 0,0,100000,30.375 0,36.375,100000,23.693 0,64.067,100000,21.6 0,87.667,100000,20.79 0,112.457,100000,18.9 0,133.358,100000,18.9 0,154.258,100000,18.9 0,177.158,100000,30.375 0,215.533,100000,1 0,224.533,100000,21.6
+text 0,0,100000,30.375 329.475 caret 2..30
+  line 0,23 0 30.375 "Heading One 一级标题 with ￼code￼"
+text 0,36.375,100000,23.693 186.852 caret 35..51
+  line 0,54.375 36.375 23.693 "Heading Two 二级标题"
+text 0,64.067,100000,21.6 103.424 caret 53..69
+  line 0,79.068 64.067 21.6 "Paragraph after."
+text 0,87.667,100000,20.79 179.123 caret 75..118
+  line 0,102.667 87.667 20.79 "Heading Three and a link"
+text 0,112.457,100000,18.9 88.863 caret 125..137
+  line 0,125.457 112.457 18.9 "Heading Four"
+text 0,133.358,100000,18.9 85.41 caret 145..157
+  line 0,146.358 133.358 18.9 "Heading Five"
+text 0,154.258,100000,18.9 493.922 caret 166..244
+  line 0,167.258 154.258 18.9 "Heading Six with a long title that has to wrap onto another line in this width"
+text 0,177.158,100000,30.375 61.715 caret 248..253
+  line 0,200.158 177.158 30.375 "Again"
+fill 0,215.533,100000,1 0 #33331a:0.16
+text 0,224.533,100000,21.6 90.339 caret 260..275
+  line 0,239.533 224.533 21.6 "After the rule."
+## headings 1 plain
+widest 89.951
+size 1,1107.23
+blocks 0,0,1,303.75 0,309.75,1,142.155 0,455.905,1,43.2 0,501.105,1,103.95 0,609.055,1,37.8 0,648.855,1,37.8 0,688.655,1,302.4 0,995.055,1,30.375 0,1033.43,1,1 0,1042.43,1,64.8
+text 0,0,1,303.75 89.951 caret 2..30
+  line 0,23 0 30.375 "Heading "
+  line 0,53.375 30.375 30.375 "One "
+  line 0,83.75 60.75 30.375 "一"
+  line 0,114.125 91.125 30.375 "级"
+  line 0,144.5 121.5 30.375 "标"
+  line 0,174.875 151.875 30.375 "题 "
+  line 0,205.25 182.25 30.375 "with "
+  line 0,235.625 212.625 30.375 "￼"
+  line 0,266 243 30.375 "code"
+  line 0,296.375 273.375 30.375 "￼"
+text 0,309.75,1,142.155 70.75 caret 35..51
+  line 0,327.75 309.75 23.693 "Heading "
+  line 0,351.443 333.443 23.693 "Two "
+  line 0,375.135 357.135 23.693 "二"
+  line 0,398.828 380.828 23.693 "级"
+  line 0,422.52 404.52 23.693 "标"
+  line 0,446.213 428.213 23.693 "题"
+text 0,455.905,1,43.2 66.688 caret 53..69
+  line 0,470.905 455.905 21.6 "Paragraph "
+  line 0,492.505 477.505 21.6 "after."
+text 0,501.105,1,103.95 59.733 caret 75..118
+  line 0,516.105 501.105 20.79 "Heading "
+  line 0,536.895 521.895 20.79 "Three "
+  line 0,557.685 542.685 20.79 "and "
+  line 0,578.475 563.475 20.79 "a "
+  line 0,599.265 584.265 20.79 "link"
+text 0,609.055,1,37.8 55.06 caret 125..137
+  line 0,622.055 609.055 18.9 "Heading "
+  line 0,640.955 627.955 18.9 "Four"
+text 0,648.855,1,37.8 55.06 caret 145..157
+  line 0,661.855 648.855 18.9 "Heading "
+  line 0,680.755 667.755 18.9 "Five"
+text 0,688.655,1,302.4 55.06 caret 166..244
+  line 0,701.655 688.655 18.9 "Heading "
+  line 0,720.555 707.555 18.9 "Six "
+  line 0,739.455 726.455 18.9 "with "
+  line 0,758.355 745.355 18.9 "a "
+  line 0,777.255 764.255 18.9 "long "
+  line 0,796.155 783.155 18.9 "title "
+  line 0,815.055 802.055 18.9 "that "
+  line 0,833.955 820.955 18.9 "has "
+  line 0,852.855 839.855 18.9 "to "
+  line 0,871.755 858.755 18.9 "wrap "
+  line 0,890.655 877.655 18.9 "onto "
+  line 0,909.555 896.555 18.9 "another "
+  line 0,928.455 915.455 18.9 "line "
+  line 0,947.355 934.355 18.9 "in "
+  line 0,966.255 953.255 18.9 "this "
+  line 0,985.155 972.155 18.9 "width"
+text 0,995.055,1,30.375 61.715 caret 248..253
+  line 0,1018.055 995.055 30.375 "Again"
+fill 0,1033.43,1,1 0 #33331a:0.16
+text 0,1042.43,1,64.8 32.942 caret 260..275
+  line 0,1057.43 1042.43 21.6 "After "
+  line 0,1079.03 1064.03 21.6 "the "
+  line 0,1100.63 1085.63 21.6 "rule."

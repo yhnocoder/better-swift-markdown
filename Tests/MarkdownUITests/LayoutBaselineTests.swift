@@ -7,9 +7,6 @@ import UniformTypeIdentifiers
 
 @testable import MarkdownUI
 
-/// Every kind of content laid out in a single column, held to what was recorded in Baseline: each line's text, place and
-/// height, its runs' fonts and colours, and the caret's geometry. `UPDATE_LAYOUT_BASELINE=1` records them again.
-/// `LAYOUT_BASELINE_PIXELS=<folder>` compares the drawn pixels with the pictures there, writing those not yet there
 @Suite(.timeLimit(.minutes(5))) struct LayoutBaselineTests {
   static let environment = ProcessInfo.processInfo.environment
   static let recording = environment["UPDATE_LAYOUT_BASELINE"] != nil
@@ -116,7 +113,6 @@ import UniformTypeIdentifiers
     try check(dump, d.name)
   }
 
-  /// Another palette only draws: the picture is that of the text laid out afresh in the two together
   @Test(arguments: BaselineDocument.all) func recoloured(_ d: BaselineDocument) throws {
     _ = testFonts
     let math = try #require(engines)
