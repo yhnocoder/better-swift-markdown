@@ -11,7 +11,7 @@ import Testing
     let document = MarkdownDocument(String(repeating: "- a\n", count: items))
     var preparer = BlockPreparer(
       typography: testTheme.typography, resources: TestResources(), info: nil, source: document.source, head: nil)
-    return BlockRows(preparer.top(document.blocks[0]), width: 400)
+    return BlockRows(preparer.top(document.blocks[0]), width: .limited(400))
   }
   func cpu(_ rows: BlockRows) -> Double {
     (0..<3).map { _ in

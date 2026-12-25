@@ -116,30 +116,30 @@ text 0,310.85,640,21.6 35.873 caret 303..309
   line 302.064,325.85 310.85 21.6 "After."
 ## diagrams natural plain
 widest 119.499
-size 142,332.45
-blocks 0,0,100000,21.6 0,25.6,100000,152 0,181.6,100000,64 0,249.6,100000,57.25 0,310.85,100000,21.6
-text 0,0,100000,21.6 45.671 caret 0..7
+size 142,744.45
+blocks 0,0,142,21.6 0,25.6,142,276 0,305.6,142,352 0,661.6,142,57.25 0,722.85,142,21.6
+text 0,0,142,21.6 45.671 caret 0..7
   line 0,15 0 21.6 "Before."
-clip 0,25.6,100000,152
-  diagram 49796.5,25.6,407,152 12 paths
-    label 271.75,36.9 14 "yes"
-    label 271.75,124.9 14 "no"
-    label 43.67,81.6 16 "Start"
-    label 180.81,81.6 16 "Free?"
-    label 357.46,37.6 16 "Prefill"
-    label 351.2,125.6 16 "Wait"
-clip 0,181.6,100000,64
-  diagram 49586.5,181.6,827,64 10 paths
+clip 0,25.6,142,276
+  diagram 0,25.6,189,276 12 paths
+    label 49.22,190.73 14 "yes"
+    label 145.41,190.73 14 "no"
+    label 97.32,37.6 16 "Start"
+    label 97.32,131.02 16 "Free?"
+    label 49.22,249.43 16 "Prefill"
+    label 145.41,249.43 16 "Wait"
+clip 0,305.6,142,352
+  diagram 0,305.6,191,352 10 paths
     label 95.2,37.6 16 "A rather long label"
-    label 317.55,37.6 16 "Another long label"
-    label 533.57,37.6 16 "Yet another label"
-    label 740.42,37.6 16 "And the last one"
-fill 0,249.6,100000,57.25 12 #f5f3ef:1
-clip 0,249.6,100000,57.25
-  text 22,267.6,97.499,21.25 97.499 caret 284..297 scroller 0,249.6,100000,57.25 0 284
-    line 22,282.6 267.6 21.25 "not a diagram"
-text 0,310.85,100000,21.6 35.873 caret 303..309
-  line 0,325.85 310.85 21.6 "After."
+    label 95.2,133.6 16 "Another long label"
+    label 95.2,229.6 16 "Yet another label"
+    label 95.2,325.6 16 "And the last one"
+fill 0,661.6,142,57.25 12 #f5f3ef:1
+clip 0,661.6,142,57.25
+  text 22,679.6,97.499,21.25 97.499 caret 284..297 scroller 0,661.6,142,57.25 0 284
+    line 22,694.6 679.6 21.25 "not a diagram"
+text 0,722.85,142,21.6 35.873 caret 303..309
+  line 0,737.85 722.85 21.6 "After."
 ## diagrams 1 plain
 widest 119.499
 size 1,744.45

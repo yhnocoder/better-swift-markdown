@@ -84,7 +84,7 @@ final class WidthDependentAtom: @unchecked Sendable {
   let content: Content
   init(_ content: Content) { self.content = content }
 
-  func atom(in width: CGFloat) -> AtomBox {
+  func atom(in width: CGFloat?) -> AtomBox {
     switch content {
     case .image(let i): i.atom(in: width)
     case .annot(let a): a.atom(in: width)
@@ -103,11 +103,11 @@ struct WidthDependentImage {
   let margin: CGFloat
   let middleAboveBaseline: CGFloat
 
-  func atom(in width: CGFloat) -> AtomBox {
+  func atom(in width: CGFloat?) -> AtomBox {
     let isNarrowed = image.width != nil
-    let w = min(image.width.map { CGFloat($0) * width } ?? natural.width, width)
+    let w = min(image.width.map { CGFloat($0) * (width ?? 0) } ?? natural.width, width ?? natural.width)
     let size = CGSize(width: w, height: w * natural.height / natural.width)
-    guard let caption else {
+    guard let caption, let width else {
       return atom(FigureBox(image: size, caption: nil, captionX: 0, captionGap: (0, 0)))
     }
     let captionWidth = isNarrowed ? width : w
@@ -132,7 +132,7 @@ struct AnnotatedText {
   let below: Bool
   let fontSize: CGFloat
 
-  func atom(in width: CGFloat) -> AtomBox {
+  func atom(in width: CGFloat?) -> AtomBox {
     let text = BoxText(
       words.laid(in: width).string, width: nil, lineHeight: lineHeight, strut: strut, center: false)
     let box = AnnotBox(text: text, note: note, color: color, below: below, fontSize: fontSize)
@@ -155,7 +155,7 @@ struct DisplayText {
   var refs: [(NSRange, String, String?)] = []
   var dependsOnWidth = false
 
-  func laid(in width: CGFloat) -> DisplayText {
+  func laid(in width: CGFloat?) -> DisplayText {
     guard dependsOnWidth else { return self }
     var out = self
     let s = NSMutableAttributedString(attributedString: string)
@@ -745,7 +745,7 @@ struct InlineBuilder {
       attrs[Attr.widthDependentAtom] = WidthDependentAtom(.annot(annot))
       out.dependsOnWidth = true
     } else {
-      let a = annot.atom(in: 0)
+      let a = annot.atom(in: nil)
       attrs[NSAttributedString.Key(kCTRunDelegateAttributeName as String)] = Self.delegate(a)
       attrs[Attr.atom] = a
     }

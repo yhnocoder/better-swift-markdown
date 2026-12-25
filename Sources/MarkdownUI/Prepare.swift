@@ -34,7 +34,7 @@ struct PreparedText {
   var align = Align.left
   var holdsCaret = true
 
-  func laid(in width: CGFloat) -> PreparedText {
+  func laid(in width: CGFloat?) -> PreparedText {
     var out = self
     out.display = display.laid(in: width)
     return out
@@ -79,8 +79,8 @@ struct PreparedDiagram {
 
   private static let widthLimitStep = 40
 
-  func result(in width: CGFloat) -> DiagramResult {
-    guard case .ok(let w, _, _, _) = natural, CGFloat(w) > width else { return natural }
+  func result(in width: CGFloat?) -> DiagramResult {
+    guard let width, case .ok(let w, _, _, _) = natural, CGFloat(w) > width else { return natural }
     let step = Self.widthLimitStep
     let limited = renderer.diagram(
       source, fonts: fonts, maxWidth: max(step, Int(width) / step * step), cornerRadius: nodeCornerRadius)
@@ -112,7 +112,11 @@ struct PreparedTable {
 
   static let narrowestColumnSetByHand: Double = 25
 
-  func laid(in width: CGFloat) -> (cells: [[PreparedText]], contentWidths: ColumnContentWidths) {
+  var dependsOnWidth: Bool {
+    if case .dependOnTableWidth = contentWidths { true } else { false }
+  }
+
+  func laid(in width: CGFloat?) -> (cells: [[PreparedText]], contentWidths: ColumnContentWidths) {
     switch contentWidths {
     case .known(let widths): return (cells, widths)
     case .dependOnTableWidth:

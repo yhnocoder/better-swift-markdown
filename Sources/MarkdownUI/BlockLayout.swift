@@ -125,8 +125,8 @@ public final class BlockLayout: @unchecked Sendable {
   /// How wide its widest line is laid out at `width`: nil unwrapped (max-content), 1 its least width (min-content); the
   /// markers the caret shows count
   public func widestLine(at width: CGFloat?) -> CGFloat {
-    MarkdownLayout.make(document, width: width, theme: theme, layout: info, resources: resources, head: head)
-      .widestLine
+    PreparedDocument(document, typography: theme.typography, info: info, resources: resources, head: head)
+      .stacked(in: width.map { .limited($0) } ?? .natural(filling: nil)).laid.widestLine
   }
 
   private init(copying o: BlockLayout, resources: MarkdownResources) {
@@ -354,7 +354,7 @@ public final class BlockLayout: @unchecked Sendable {
     var preparer = BlockPreparer(
       typography: theme.typography, resources: resources, info: info, source: document.source,
       head: opened.isEmpty ? nil : head, memo: memo, counters: counters)
-    let placed = PlacedRows(BlockRows(preparer.top(b), width: width), at: 0)
+    let placed = PlacedRows(BlockRows(preparer.top(b), width: .limited(width)), at: 0)
     let laid = LaidItems(
       items: placed.items, images: placed.images, mathTextFont: (resources.math as? JSEngines)?.textFont)
     let end = preparer.counters
