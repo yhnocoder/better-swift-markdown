@@ -282,12 +282,65 @@ struct ParagraphStyleTests {
   }
 
   @Test func aFigureAndADisplayFormulaStayCentred() throws {
-    let layout = layout("![](a.png)\n\n前文 $$x+y$$ 后文", width: 300, body { $0 = .publication })
-    let image = try #require(layout.images.first)
-    #expect(abs(image.frame.midX - 150) < 0.01)
+    let theme = body {
+      $0 = .publication
+      $0.lastLineAlignment = .right
+      $0.firstLineIndentEms = 2
+      $0.hangingIndentEms = 1
+    }
+    for source in ["![](a.png)", "![a](small.png)"] {
+      let image = try #require(layout(source, width: 240, theme).images.first)
+      #expect(abs(image.frame.midX - 120) < 0.01, "\(source)")
+    }
     let formula = try #require(
-      layout.laid.items.first { if case .math = $0 { true } else { false } })
+      layout("前文 $$x+y$$ 后文", width: 300, body { $0 = .publication }).laid.items
+        .first { if case .math = $0 { true } else { false } })
     #expect(abs(formula.bounds.midX - 150) < 0.01)
+  }
+
+  @Test(arguments: ["😀", "👨‍👩‍👧", "e\u{301}", "链"])
+  func bothHalvesOfALinkedCharacterAreTheLink(_ character: String) throws {
+    let source = "前[\(character)](https://a.com)文中文测试"
+    for theme in [testTheme, body { $0 = .publication }] {
+      let layout = BlockLayout(
+        MarkdownDocument(source), width: 46, theme: theme, layout: nil, resources: Resources())
+      let line = try #require(layout.pieces[0].laid.caretTexts.first).lines[0]
+      let left = line.origin.x + line.painted.x(at: 1)
+      let right = line.origin.x + line.painted.x(at: 1 + character.utf16.count)
+      let y = line.top + line.height / 2
+      for part in [0.05, 0.25, 0.75, 0.95] {
+        let hit = layout.link(at: CGPoint(x: left + (right - left) * part, y: y))
+        #expect(hit?.url == "https://a.com" && hit?.offset == 2, "\(part)")
+      }
+      #expect(layout.link(at: CGPoint(x: left - 2, y: y)) == nil)
+      #expect(layout.link(at: CGPoint(x: right + 2, y: y)) == nil)
+    }
+  }
+
+  @Test(arguments: ["![a](small.png)这是中文。", "![a](small.png){width=50%}这是中文。"])
+  func withoutAWidthPunctuationAfterAnImageDoesNotHang(_ source: String) throws {
+    let theme = body {
+      $0 = .publication
+      $0.lastLineAlignment = .right
+    }
+    let layout = layout(source, width: nil, theme)
+    let text = try #require(texts(layout).first)
+    #expect(text.lines.allSatisfy { rightEdge($0, in: text) <= layout.size.width + 0.01 })
+    #expect(layout.laid.items.allSatisfy { $0.bounds.maxX <= layout.size.width + 0.01 })
+  }
+
+  @Test func aLongWordBeforeManySpacesIsBrokenInGoodTime() throws {
+    let theme = body { $0 = .publication }
+    let shown = { (spaces: Int) throws -> [String] in
+      let source = "veryveryveryverylongword" + String(repeating: " ", count: spaces) + "end"
+      let text = try #require(self.texts(self.layout(source, width: 60, theme)).first)
+      return text.lines.map { self.string($0, in: text).trimmingCharacters(in: .whitespaces) }
+    }
+    let few = try shown(2)
+    var many: [String] = []
+    let time = try ContinuousClock().measure { many = try shown(16000) }
+    #expect(many == few && many.count > 2)
+    #expect(time < .seconds(3), "\(time)")
   }
 
   @Test(arguments: ["——", "……"])

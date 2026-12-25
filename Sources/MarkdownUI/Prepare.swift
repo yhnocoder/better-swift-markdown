@@ -406,8 +406,7 @@ struct BlockPreparer {
       return .text(
         text(
           t, b.inlines, style: tracked(style, by: paragraph), lineHeightRatio: lineHeight,
-          setting: LineSetting(paragraph, alignment: alignment(b, t, given: paragraph.alignment), fontSize: style.size))
-      )
+          setting: lineSetting(b, t, paragraph, fontSize: style.size)))
     case .heading(let level):
       guard let t = b.inlineText else { return .nothing }
       let l = min(5, max(0, level - 1))
@@ -469,11 +468,13 @@ struct BlockPreparer {
     return s
   }
 
-  private func alignment(_ b: MDBlock, _ text: MDText, given: ParagraphStyle.Alignment?) -> ParagraphStyle.Alignment {
-    let isFigure = nesting == 0 && isOnlyAnImage(b, text)
+  private func lineSetting(_ b: MDBlock, _ text: MDText, _ paragraph: ParagraphStyle, fontSize: CGFloat) -> LineSetting
+  {
     let hasNarrowedImage = images(b).contains { $0.width != nil }
-    if isFigure || (hasNarrowedImage && (given == nil || isOnlyAnImage(b, text))) { return .center }
-    return given ?? (nesting == 0 && m.center ? .center : .left)
+    let isFigure = isOnlyAnImage(b, text) && (nesting == 0 || hasNarrowedImage)
+    if isFigure { return LineSetting(alignment: .center) }
+    let isCentred = hasNarrowedImage || (nesting == 0 && m.center)
+    return LineSetting(paragraph, alignment: paragraph.alignment ?? (isCentred ? .center : .left), fontSize: fontSize)
   }
 
   private func images(_ b: MDBlock) -> [MDImage] {

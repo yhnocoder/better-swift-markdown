@@ -83,6 +83,15 @@ extension TextBlock {
     return CGRect(x: x(j, line: k), y: l.origin.y - ascent, width: 0, height: ascent + descent)
   }
 
+  func character(under x: CGFloat, in line: Line) -> NSRange? {
+    guard let nearest = line.painted.index(at: x - line.origin.x) else { return nil }
+    let isBeforeNearest = x < line.origin.x + line.painted.x(at: nearest)
+    let index = isBeforeNearest ? nearest - 1 : nearest
+    guard NSLocationInRange(index, line.range) else { return nil }
+    let character = (display.string.string as NSString).rangeOfComposedCharacterSequence(at: index)
+    return x <= line.origin.x + line.painted.x(at: NSMaxRange(character)) ? character : nil
+  }
+
   /// the caret place nearest a point on line k
   func hit(_ p: CGPoint, line k: Int) -> MDCaret {
     let l = lines[k]
@@ -238,14 +247,10 @@ extension BlockLayout {
     for t in pieces[i].laid.caretTexts where !t.display.links.isEmpty {
       let local = CGPoint(x: p.x + sx(i, t), y: p.y - tops[i])
       for l in t.lines where local.y >= l.top && local.y <= l.top + l.height {
-        guard var j = l.painted.index(at: local.x - l.origin.x) else { continue }
-        // the boundary nearest the point: the character under it is the one before when the point is left of it
-        if local.x < l.origin.x + l.painted.x(at: j) { j -= 1 }
-        guard j >= l.range.location, j < l.range.location + l.range.length, j < t.display.toSource.count,
-          local.x <= l.origin.x + l.painted.x(at: j + 1),
-          let link = t.display.links.first(where: { NSLocationInRange(j, $0.0) })
+        guard let character = t.character(under: local.x, in: l), character.location < t.display.toSource.count,
+          let link = t.display.links.first(where: { NSLocationInRange(character.location, $0.0) })
         else { continue }
-        return (t.display.toSource[j] + shifts[i], link.1)
+        return (t.display.toSource[character.location] + shifts[i], link.1)
       }
     }
     return nil

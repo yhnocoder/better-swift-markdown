@@ -174,8 +174,10 @@ struct BlockRows {
       block.caret = t.holdsCaret
       return block
     }
+    var setting = t.setting
+    if width.lineLimit == nil { setting.hangsPunctuation = false }
     let setter = LineSetter(
-      string: d.string, setting: t.setting, fontSize: style.size,
+      string: d.string, setting: setting, fontSize: style.size,
       limit: t.display.dependsOnWidth ? width.outer : width.lineLimit, breaks: breaks)
     var lines: [TextBlock.Line] = []
     var top: CGFloat = 0
@@ -208,7 +210,7 @@ struct BlockRows {
     let frameWidth = if case .newlinesOnly = breaks { widest } else { extent }
     let block = TextBlock(
       display: d, lines: lines, frame: CGRect(x: x, y: 0, width: frameWidth, height: top), widest: widest,
-      hang: t.setting.hangsPunctuation ? hang : 0)
+      hang: setting.hangsPunctuation ? hang : 0)
     block.caret = t.holdsCaret
     return block
   }

@@ -113,7 +113,8 @@ struct LineBreakPlaces {
       }
       let piece = start..<end
       if endWidth(piece, kind: out[out.count - 1].kind) > narrowestLine {
-        let inside = piece.dropFirst().filter { $0 < visibleEnd(piece) && !text.touchesBoxPadding($0 - 1) }
+        let inside = (start..<visibleEnd(piece)).dropFirst()
+          .filter { !text.touchesBoxPadding($0 - 1) }
         out.insert(contentsOf: inside.map { Place(end: $0, kind: .insideWord) }, at: out.count - 1)
       }
       start = end
