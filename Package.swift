@@ -64,7 +64,7 @@ let package = Package(
       resources: [.copy("Assets")]),
     .testTarget(
       name: "MarkdownUITests", dependencies: ["MarkdownUI", "TestGuard", "CodeUI"],
-      resources: [.copy("Fonts")]),
+      resources: [.copy("Fonts"), .copy("Baseline")]),
     .executableTarget(name: "MarkdownBench", dependencies: ["MarkdownCore", "MarkdownUI", "CodeUI"]),
     // a .md file read and edited in the sample look, its code coloured by TreeSitterHighlight
     .executableTarget(
