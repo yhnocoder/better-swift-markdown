@@ -9,9 +9,9 @@ struct ParagraphLinesTests {
   }
 
   private func ends(
-    _ segments: [LineSegment], _ goal: LineGoal, previousFitness: LineFitness? = nil, width: (Int) -> Double
+    _ segments: [LineSegment], _ goal: LineGoal, after previousLine: LineEnding? = nil, width: (Int) -> Double
   ) -> [Int] {
-    ParagraphLines(segments, goal: goal, previousFitness: previousFitness, lineWidth: width).lines
+    ParagraphLines(segments, goal: goal, after: previousLine, lineWidth: width).lines
       .map(\.segments.upperBound)
   }
 
@@ -62,17 +62,20 @@ struct ParagraphLinesTests {
     }
   }
 
-  @Test func evenWidthsAreTheMostEvenOfTheFewestLines() {
+  @Test(arguments: [[100], [70, 100], [100, 80, 100], [60, 100, 100, 90, 100]] as [[Double]])
+  func evenWidthsAreTheMostEvenOfTheFewestLines(_ lineWidths: [Double]) {
+    let width = { (line: Int) in lineWidths[min(line, lineWidths.count - 1)] }
     var random = SeededRandom()
     for _ in 0..<60 {
       let segments = words((0..<9).map { _ in .random(in: 10...50, using: &random) })
       let unevenness = { (ends: [Int]) -> (Int, Double)? in
         let widths = zip([0] + ends, ends).map { naturalWidth(segments[$0..<$1]) }
-        guard widths.allSatisfy({ $0 <= 100 }) else { return nil }
-        return (ends.count, widths.reduce(0) { $0 + (100 - $1) * (100 - $1) })
+        let slacks = widths.enumerated().map { width($0.offset) - $0.element }
+        guard slacks.allSatisfy({ $0 >= 0 }) else { return nil }
+        return (ends.count, slacks.reduce(0) { $0 + $1 * $1 })
       }
       let best = everyWayToBreak(9).compactMap(unevenness).min { $0 < $1 }!
-      let found = unevenness(ends(segments, .evenWidths) { _ in 100 })!
+      let found = unevenness(ends(segments, .evenWidths, width: width))!
       #expect(found.0 == best.0 && abs(found.1 - best.1) < 1e-6)
     }
   }
@@ -114,17 +117,39 @@ struct ParagraphLinesTests {
     #expect(ends(needed, spacing) { _ in 100 }.first == 2)
   }
 
+  @Test(arguments: [LineGoal.evenWidths, .evenSpacing(gapStretch: 2, looseLineLimit: 0.16, fillsLastLine: false)])
+  func aLongParagraphIsBrokenInGoodTime(_ goal: LineGoal) {
+    var random = SeededRandom()
+    let segments = words((0..<4000).map { _ in .random(in: 5...40, using: &random) })
+    let time = ContinuousClock().measure { _ = ParagraphLines(segments, goal: goal) { $0 == 0 ? 280 : 300 } }
+    #expect(time < .seconds(10))
+  }
+
+  @Test func aSecondHyphenInARowIsAvoidedAcrossTheStartToo() {
+    let hyphen = LineSegment(width: 1, widthAtLineEnd: 2, breakAfter: .hyphen)
+    let segments = words([21.5, 21.5, 21.5, 21.5]) + [hyphen] + words([20])
+    let after = { (isHyphenated: Bool) in
+      ends(segments, spacing, after: LineEnding(fitness: .normal, isHyphenated: isHyphenated)) { _ in 100 }
+    }
+    #expect(after(false) == [5, 6])
+    #expect(after(true) == [4, 6])
+  }
+
   @Test func theRestOfAParagraphBreaksAsItDidInTheWhole() {
     var random = SeededRandom()
-    for _ in 0..<100 {
-      let segments = words((0..<30).map { _ in .random(in: 5...40, using: &random) })
+    for _ in 0..<400 {
+      let segments = (0..<40).map { _ in
+        let width = Double.random(in: 5...40, using: &random)
+        return Int.random(in: 0..<3, using: &random) == 0
+          ? LineSegment(width: width, widthAtLineEnd: width + 4, breakAfter: .hyphen)
+          : LineSegment(width: width + 3, widthAtLineEnd: width, gaps: 1)
+      }
       let whole = ParagraphLines(segments, goal: spacing) { _ in 100 }.lines
-      guard whole.count > 2 else { continue }
-      let from = whole[1].segments.upperBound
-      let rest = ParagraphLines(
-        Array(segments[from...]), goal: spacing, previousFitness: whole[1].fitness
-      ) { _ in 100 }.lines
-      #expect(rest.map { $0.segments.lowerBound + from } == whole[2...].map(\.segments.lowerBound))
+      for (i, line) in whole.enumerated().dropLast() {
+        let from = line.segments.upperBound
+        let rest = ends(Array(segments[from...]), spacing, after: line.ending) { _ in 100 }
+        #expect(rest.map { $0 + from } == whole[(i + 1)...].map(\.segments.upperBound))
+      }
     }
   }
 }

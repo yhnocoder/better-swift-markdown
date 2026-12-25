@@ -28,6 +28,16 @@ public enum LineFitness: Int, Sendable, Equatable {
   case normal, loose, veryLoose
 }
 
+public struct LineEnding: Sendable, Hashable {
+  public var fitness: LineFitness
+  public var isHyphenated: Bool
+
+  public init(fitness: LineFitness, isHyphenated: Bool = false) {
+    self.fitness = fitness
+    self.isHyphenated = isHyphenated
+  }
+}
+
 public enum LineGoal: Sendable, Equatable {
   case fullLines
   case evenSpacing(gapStretch: Double, looseLineLimit: Double, fillsLastLine: Bool)
@@ -37,21 +47,26 @@ public enum LineGoal: Sendable, Equatable {
 public struct ParagraphLines: Sendable {
   public struct Line: Sendable, Equatable {
     public var segments: Range<Int>
-    public var fitness: LineFitness
+    public var ending: LineEnding
   }
 
   public let lines: [Line]
 
   public init(
-    _ segments: [LineSegment], goal: LineGoal, previousFitness: LineFitness? = nil, lineWidth: (Int) -> Double
+    _ segments: [LineSegment], goal: LineGoal, after previousLine: LineEnding? = nil, lineWidth: (Int) -> Double
   ) {
     let measure = SegmentMeasure(segments)
-    if goal == .fullLines {
+    let evenness: LineSearch.Evenness
+    switch goal {
+    case .fullLines:
       lines = Self.fullLines(measure, lineWidth: lineWidth)
-    } else {
-      var search = LineSearch(measure, goal: goal, previousFitness: previousFitness, lineWidth: lineWidth)
-      lines = search.bestLines()
+      return
+    case .evenWidths: evenness = .widths
+    case .evenSpacing(let gapStretch, let looseLineLimit, let fillsLastLine):
+      evenness = .spacing(gapStretch: gapStretch, looseLineLimit: looseLineLimit, fillsLastLine: fillsLastLine)
     }
+    var search = LineSearch(measure, evenness, after: previousLine, lineWidth: lineWidth)
+    lines = search.bestLines()
   }
 
   private static func fullLines(_ measure: SegmentMeasure, lineWidth: (Int) -> Double) -> [Line] {
@@ -68,7 +83,8 @@ public struct ParagraphLines: Sendable {
         next += 1
       }
       end = lastBetweenWords ?? end
-      lines.append(Line(segments: start..<end, fitness: .normal))
+      let isHyphenated = end < measure.count && measure.segments[end - 1].breakAfter == .hyphen
+      lines.append(Line(segments: start..<end, ending: LineEnding(fitness: .normal, isHyphenated: isHyphenated)))
       start = end
     }
     return lines
@@ -101,22 +117,33 @@ private struct SegmentMeasure {
 }
 
 private struct LineSearch {
+  enum Evenness {
+    case widths
+    case spacing(gapStretch: Double, looseLineLimit: Double, fillsLastLine: Bool)
+  }
+
   private struct Cost {
     var breaksInsideWords = 0
-    var linesToSave = 0
+    var linesOfEvenWidth = 0
     var demerits = 0.0
 
     static func < (a: Cost, b: Cost) -> Bool {
-      (a.breaksInsideWords, a.linesToSave, a.demerits) < (b.breaksInsideWords, b.linesToSave, b.demerits)
+      (a.breaksInsideWords, a.linesOfEvenWidth, a.demerits)
+        < (b.breaksInsideWords, b.linesOfEvenWidth, b.demerits)
     }
   }
 
   private struct Node {
     var end: Int
-    var line: Int
-    var fitness: LineFitness?
+    var nextLine: Int
+    var ending: LineEnding?
     var cost: Cost
     var previous: Int?
+  }
+
+  private struct Outlook: Hashable {
+    let nextLine: Int
+    let ending: LineEnding?
   }
 
   private static let lineDemerits = 10.0
@@ -127,18 +154,23 @@ private struct LineSearch {
   private static let unevenNeighbourDemerits = 10_000.0
 
   private let measure: SegmentMeasure
-  private let goal: LineGoal
+  private let evenness: Evenness
   private let lineWidths: [Double]
+  private let firstLineOfLastingWidth: Int
   private let widestLine: Double
   private var nodes: [Node]
   private var nodesEnding: [[Int]]
 
-  init(_ measure: SegmentMeasure, goal: LineGoal, previousFitness: LineFitness?, lineWidth: (Int) -> Double) {
+  init(
+    _ measure: SegmentMeasure, _ evenness: Evenness, after previousLine: LineEnding?, lineWidth: (Int) -> Double
+  ) {
     self.measure = measure
-    self.goal = goal
-    lineWidths = (0..<measure.count).map(lineWidth)
+    self.evenness = evenness
+    let lineWidths = (0..<measure.count).map(lineWidth)
+    self.lineWidths = lineWidths
+    firstLineOfLastingWidth = lineWidths.lastIndex { $0 != lineWidths.last }.map { $0 + 1 } ?? 0
     widestLine = lineWidths.max() ?? 0
-    nodes = [Node(end: 0, line: 0, fitness: previousFitness, cost: Cost(), previous: nil)]
+    nodes = [Node(end: 0, nextLine: 0, ending: previousLine, cost: Cost(), previous: nil)]
     nodesEnding = [[0]] + Array(repeating: [], count: measure.count)
   }
 
@@ -147,32 +179,30 @@ private struct LineSearch {
     for end in 1...measure.count { addNodes(ending: end) }
     var lines: [ParagraphLines.Line] = []
     var at = nodesEnding[measure.count].min { nodes[$0].cost < nodes[$1].cost }
-    while let i = at, let previous = nodes[i].previous {
-      lines.append(.init(segments: nodes[previous].end..<nodes[i].end, fitness: nodes[i].fitness ?? .normal))
+    while let i = at, let previous = nodes[i].previous, let ending = nodes[i].ending {
+      lines.append(.init(segments: nodes[previous].end..<nodes[i].end, ending: ending))
       at = previous
     }
     return lines.reversed()
   }
 
   private mutating func addNodes(ending end: Int) {
-    var best: [Node] = []
+    var best: [Outlook: Node] = [:]
     for start in stride(from: end - 1, through: 0, by: -1) {
       let natural = measure.width(start..<end)
       let isOneSegment = start == end - 1
       guard isOneSegment || natural <= widestLine + SegmentMeasure.tolerance else { break }
       for i in nodesEnding[start] {
-        let width = lineWidths[nodes[i].line]
+        let width = lineWidths[nodes[i].nextLine]
         guard isOneSegment || natural <= width + SegmentMeasure.tolerance else { continue }
         let node = line(start..<end, after: i, natural: natural, width: width)
-        if let same = best.firstIndex(where: { $0.line == node.line && $0.fitness == node.fitness }) {
-          if node.cost < best[same].cost { best[same] = node }
-        } else {
-          best.append(node)
-        }
+        let outlook = Outlook(nextLine: node.nextLine, ending: node.ending)
+        if let other = best[outlook], !(node.cost < other.cost) { continue }
+        best[outlook] = node
       }
     }
     nodesEnding[end] = Array(nodes.count..<nodes.count + best.count)
-    nodes += best
+    nodes += best.values.sorted { ($0.previous ?? 0) < ($1.previous ?? 0) }
   }
 
   private func line(_ r: Range<Int>, after previous: Int, natural: Double, width: Double) -> Node {
@@ -182,11 +212,11 @@ private struct LineSearch {
     var cost = before.cost
     var fitness = LineFitness.normal
     if !isLast, measure.segments[r.upperBound - 1].breakAfter == .insideWord { cost.breaksInsideWords += 1 }
-    switch goal {
-    case .fullLines, .evenWidths:
-      cost.linesToSave += 1
+    switch evenness {
+    case .widths:
+      cost.linesOfEvenWidth += 1
       cost.demerits += slack * slack
-    case .evenSpacing(let gapStretch, let looseLineLimit, let fillsLastLine):
+    case .spacing(let gapStretch, let looseLineLimit, let fillsLastLine):
       var badness = 0.0
       if !isLast || fillsLastLine, slack > SegmentMeasure.tolerance {
         let gaps = measure.gaps(r)
@@ -198,16 +228,17 @@ private struct LineSearch {
         }
       }
       cost.demerits += (Self.lineDemerits + badness) * (Self.lineDemerits + badness)
-      if let last = before.fitness, abs(last.rawValue - fitness.rawValue) > 1 {
+      if let last = before.ending?.fitness, abs(last.rawValue - fitness.rawValue) > 1 {
         cost.demerits += Self.unevenNeighbourDemerits
       }
     }
-    if !isLast, measure.segments[r.upperBound - 1].breakAfter == .hyphen {
+    let isHyphenated = !isLast && measure.segments[r.upperBound - 1].breakAfter == .hyphen
+    if isHyphenated {
       cost.demerits += Self.hyphenDemerits
-      if r.lowerBound > 0, measure.segments[r.lowerBound - 1].breakAfter == .hyphen {
-        cost.demerits += Self.consecutiveHyphenDemerits
-      }
+      if before.ending?.isHyphenated == true { cost.demerits += Self.consecutiveHyphenDemerits }
     }
-    return Node(end: r.upperBound, line: before.line + 1, fitness: fitness, cost: cost, previous: previous)
+    return Node(
+      end: r.upperBound, nextLine: min(before.nextLine + 1, firstLineOfLastingWidth),
+      ending: LineEnding(fitness: fitness, isHyphenated: isHyphenated), cost: cost, previous: previous)
   }
 }

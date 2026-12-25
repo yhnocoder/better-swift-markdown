@@ -1,5 +1,6 @@
 import CodeUI
 import CoreGraphics
+import CoreText
 import Foundation
 import MarkdownCore
 import Testing
@@ -114,8 +115,8 @@ struct ParagraphStyleTests {
 
   @Test(arguments: [ParagraphStyle.LineBreaking.lineByLine, .optimal, .balanced])
   func noLineStartsWithClosingPunctuationOrEndsWithOpening(_ breaking: ParagraphStyle.LineBreaking) throws {
-    let closing = Array("、。，．：；！？）」』】〕》〉〗］｝")
-    let opening = Array("（「『【〔《〈〖［｛")
+    let closing = Array("、。，．：；！？）」』】〕〙》〉〗］｝〞・")
+    let opening = Array("（「『【〔〘《〈〖［｛〝")
     let source =
       closing.map { "文字排版\($0)" }.joined() + opening.map { "断行规则\($0)" }.joined()
       + zip(opening, closing.reversed()).map { "\($0)引\($1)，" }.joined()
@@ -154,6 +155,43 @@ struct ParagraphStyleTests {
     #expect(text.hang > 0.5 * em)
     #expect(hanging.laid.items[0].bounds.maxX >= rightEdge(text.lines[0], in: text) - 0.01)
     #expect(hanging.size.width == width)
+  }
+
+  @Test func spaceIsNeverAddedInsideAWesternWord() throws {
+    let source = "I don’t think it’s what they’re after, col·lega, and that isn’t a thing we’d say in ‘print’ today"
+    let text = try #require(texts(layout(source, width: 190, body { $0 = .publication })).first)
+    let plain = try #require(texts(layout(source, width: nil, testTheme)).first).lines[0].painted
+    let letters = Array(source.utf16)
+    for line in text.lines {
+      for i in line.range.location..<NSMaxRange(line.range) - 1 where letters[i] != 0x20 && letters[i + 1] != 0x20 {
+        let width = line.painted.x(at: i + 1) - line.painted.x(at: i)
+        #expect(abs(width - (plain.x(at: i + 1) - plain.x(at: i))) < 0.6, "\(i)")
+      }
+    }
+    let spaced = SpacedText(text.display.string, tightensPunctuation: true)
+    #expect(spaced.characters.indices.filter { spaced.hasGap(after: $0) && !spaced.characters[$0].isSpace } == [])
+  }
+
+  @Test(arguments: ["甲。」乙", "他说「你好。」然后（再见）。结束", "甲：「乙", "甲（「乙」）丙", "书（一），「二」。《三》（四）"])
+  func aCaretStandsAtTheEdgeOfTightenedPunctuation(_ source: String) throws {
+    let text = try #require(texts(layout(source, width: 600, body { $0.tightensPunctuation = true })).first)
+    let spaced = SpacedText(text.display.string, tightensPunctuation: true)
+    let painted = text.lines[0].painted
+    for run in CTLineGetGlyphRuns(painted.line) as! [CTRun] {
+      for i in 0..<CTRunGetGlyphCount(run) {
+        var position = CGPoint.zero
+        var index: CFIndex = 0
+        CTRunGetPositions(run, CFRange(location: i, length: 1), &position)
+        CTRunGetStringIndices(run, CFRange(location: i, length: 1), &index)
+        #expect(abs(painted.x(at: index) - position.x - (spaced.cutsBefore[index] ?? 0)) < 0.01, "\(index)")
+      }
+    }
+  }
+
+  @Test(arguments: ["你好。", "Hello, world."])
+  func withoutAWidthPunctuationDoesNotHang(_ source: String) {
+    let hanging = layout(source, width: nil, body { $0.hangsPunctuation = true })
+    #expect(hanging.size.width == layout(source, width: nil, testTheme).size.width)
   }
 
   @Test func aHyphenIsDrawnButIsNotText() throws {
@@ -250,6 +288,47 @@ struct ParagraphStyleTests {
     let formula = try #require(
       layout.laid.items.first { if case .math = $0 { true } else { false } })
     #expect(abs(formula.bounds.midX - 150) < 0.01)
+  }
+
+  @Test(arguments: ["——", "……"])
+  func aDoubledStrokeIsNeitherBrokenNorSpread(_ stroke: String) throws {
+    let source = String(repeating: "排版的目标\(stroke)是让读者忘记它", count: 5)
+    for width in stride(from: 100 as CGFloat, through: 300, by: 9) {
+      let text = try #require(texts(layout(source, width: width, body { $0 = .publication })).first)
+      let spaced = SpacedText(text.display.string, tightensPunctuation: true)
+      for line in text.lines.dropLast() {
+        let end = NSMaxRange(line.range)
+        let around = (source as NSString).substring(with: NSRange(location: end - 1, length: 2))
+        #expect(around != stroke, "\(width)")
+      }
+      #expect(
+        spaced.characters.indices.allSatisfy {
+          !spaced.hasGap(after: $0) || $0 + 1 >= source.count
+            || (source as NSString).substring(with: NSRange(location: $0, length: 2)) != stroke
+        })
+    }
+  }
+
+  @Test func aLineBeforeAHardBreakIsNotStretched() throws {
+    let source = "前一行放得太满会让后一行太松，字距忽大忽小，因此\\\n需要按整段优化，先列出所有位置，再找出最均匀的断法。"
+    let text = try #require(texts(layout(source, width: 200, body { $0 = .publication })).first)
+    let shown = text.lines.map { string($0, in: text) }
+    let last = try #require(shown.firstIndex { $0.contains("\u{2028}") || $0.contains("\n") })
+    #expect(rightEdge(text.lines[last], in: text) < 190)
+    #expect(last > 0 && abs(rightEdge(text.lines[0], in: text) - 200) < 14.1)
+  }
+
+  @Test func aSelectionCoversWhatIsBetweenItsCarets() throws {
+    let layout = BlockLayout(
+      MarkdownDocument(Self.mixed), width: 260, theme: body { $0 = .publication }, layout: nil, resources: Resources())
+    let text = try #require(layout.pieces[0].laid.caretTexts.first)
+    let line = text.lines[1].range
+    let from = text.display.toSource[line.location + 2]
+    let to = text.display.toSource[line.location + 9]
+    let rects = layout.selectionRects(from..<to)
+    let left = try #require(layout.caretRect(MDCaret(from))).minX
+    let right = try #require(layout.caretRect(MDCaret(to))).minX
+    #expect(rects.count == 1 && abs(rects[0].minX - left) < 0.01 && abs(rects[0].maxX - right) < 0.01)
   }
 
   @Test func rightToLeftTextIsNotStretched() throws {

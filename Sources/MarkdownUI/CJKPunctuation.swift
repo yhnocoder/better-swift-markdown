@@ -16,6 +16,10 @@ enum CJKPunctuation {
     }
   }
 
+  static func isAlwaysCJK(_ c: Unicode.Scalar) -> Bool {
+    CJKPunctuation(c) != nil && !["“", "”", "‘", "’", "·"].contains(c)
+  }
+
   static func hangs(_ c: Unicode.Scalar) -> Bool { ["，", "。", "、", "．", ",", "."].contains(c) }
 
   static func isRepeatedStroke(_ a: Unicode.Scalar, _ b: Unicode.Scalar) -> Bool {

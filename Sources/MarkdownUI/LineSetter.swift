@@ -100,8 +100,8 @@ struct LineSetter {
     let text = SpacedText(string, tightensPunctuation: setting.tightensPunctuation)
     let places = LineBreakPlaces(text, setting: setting, fontSize: fontSize)
     let width = { (line: Int) in (limit ?? .infinity) - setting.indent(ofLine: line) }
-    let broken = setting.breaksAtSegments ? segmentLines(places, width) : naturalLines(text, places)
-    let hangs = broken.map { $0.isHyphenated ? 0 : places.hang(ofLineEndingWith: $0.visible) }
+    let broken = setting.breaksAtSegments ? segmentLines(places, width) : naturallyBrokenLines(text, places)
+    let hangs = broken.map { limit == nil || $0.isHyphenated ? 0 : places.hang(ofLineEndingWith: $0.visible) }
     let hyphens = broken.map { $0.isHyphenated ? Hyphenation.hyphen(after: $0.characters.upperBound, in: text) : nil }
     var spacing = broken.map {
       LineSpacing(lastVisible: $0.visible.last ?? $0.characters.upperBound - 1, gaps: places.gaps(in: $0.visible))
@@ -133,7 +133,7 @@ struct LineSetter {
     return broken.indices.map { i in
       let characters = broken[i].characters
       let isRespaced =
-        !places.isRightToLeft && (spacing[i].spacePerGap != 0 || characters.contains { text.cutsBefore[$0] != nil })
+        !places.isRightToLeft && (spacing[i].spacePerGap != 0 || characters.contains { text.cutsAfter[$0] != nil })
       let edges =
         isRespaced
         ? GlyphEdges(lines[i], characters: text.characters[characters], cutsBefore: text.cutsBefore) : nil
@@ -180,7 +180,7 @@ struct LineSetter {
     return out
   }
 
-  private func naturalLines(_ text: SpacedText, _ places: LineBreakPlaces) -> [BrokenLine] {
+  private func naturallyBrokenLines(_ text: SpacedText, _ places: LineBreakPlaces) -> [BrokenLine] {
     naturalRanges(CTTypesetterCreateWithAttributedString(string)).map { range in
       let characters = text.character(at: range.location)..<text.character(at: NSMaxRange(range))
       return BrokenLine(

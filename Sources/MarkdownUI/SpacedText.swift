@@ -91,7 +91,7 @@ struct SpacedText {
     if a.isSpace { return true }
     if CJKPunctuation.isRepeatedStroke(a.first, b.first) { return false }
     if CJKPunctuation(a.first) == .opening || [.closing, .middle].contains(CJKPunctuation(b.first)) { return false }
-    let isCJK = { (c: Unicode.Scalar) in c.isCJKLetter || CJKPunctuation(c) != nil }
+    let isCJK = { (c: Unicode.Scalar) in c.isCJKLetter || CJKPunctuation.isAlwaysCJK(c) }
     return isCJK(a.first) || isCJK(b.first)
   }
 
