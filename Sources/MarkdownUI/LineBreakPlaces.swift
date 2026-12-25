@@ -22,6 +22,7 @@ struct LineBreakPlaces {
   let isRightToLeft: Bool
   private let widths: CharacterWidths
   private let gapsBefore: [Int]
+  private let tabs: [Int]
   private let wordEnds: Set<Int>
   private let hyphenations: [Int: CGFloat]
 
@@ -35,6 +36,7 @@ struct LineBreakPlaces {
     gapsBefore = text.characters.indices.reduce(into: [0]) {
       $0.append($0[$0.count - 1] + (text.hasGap(after: $1) ? 1 : 0))
     }
+    tabs = text.characters.indices.filter { text.characters[$0].isTab }
     wordEnds = Self.wordEnds(in: text)
     hyphenations = setting.hyphenates ? Hyphenation.places(in: text) : [:]
   }
@@ -75,8 +77,15 @@ struct LineBreakPlaces {
   }
 
   func gaps(in visible: Range<Int>) -> [Int] {
-    let afterLastTab = visible.last { text.characters[$0].isTab }.map { $0 + 1 } ?? visible.lowerBound
-    return (afterLastTab..<visible.upperBound).dropLast().filter { text.hasGap(after: $0) }
+    (startAfterTabs(in: visible)..<visible.upperBound).dropLast().filter { text.hasGap(after: $0) }
+  }
+
+  private func startAfterTabs(in visible: Range<Int>) -> Int {
+    tabs(in: visible).last.map { $0 + 1 } ?? visible.lowerBound
+  }
+
+  private func tabs(in r: Range<Int>) -> ArraySlice<Int> {
+    tabs[tabs.partitioningIndex { $0 >= r.lowerBound }..<tabs.partitioningIndex { $0 >= r.upperBound }]
   }
 
   func lines(in section: Section, firstLine: Int, width: @escaping (Int) -> CGFloat) -> [(end: Int, isHyphenated: Bool)]
@@ -84,7 +93,14 @@ struct LineBreakPlaces {
     let narrowest = min(width(firstLine), width(firstLine + 1))
     let places = places(in: section, narrowestLine: narrowest)
     let segments = segments(section, places)
-    let lines = ParagraphLines(segments, goal: goal) { Double(width(firstLine + $0)) }.lines
+    let start = { (segment: Int) in segment == 0 ? section.characters.lowerBound : places[segment - 1].end }
+    let measureLine = { (r: Range<Int>) -> LineMeasure in
+      let last = places[r.upperBound - 1]
+      return measure(start(r.lowerBound)..<last.end, kind: last.kind)
+    }
+    let lines = ParagraphLines(
+      segments, goal: goal, measuredBy: tabs(in: section.characters).isEmpty ? nil : measureLine
+    ) { Double(width(firstLine + $0)) }.lines
     return lines.map { line in
       let place = places[line.segments.upperBound - 1]
       return (place.end, place.kind == .hyphen)
@@ -115,7 +131,7 @@ struct LineBreakPlaces {
         continue
       }
       let piece = start..<end
-      if endWidth(piece, kind: out[out.count - 1].kind) > narrowestLine {
+      if measure(piece, kind: out[out.count - 1].kind).width > Double(narrowestLine) {
         let inside = (start..<visibleEnd(piece)).dropFirst()
           .filter { !text.touchesBoxPadding($0 - 1) }
         out.insert(contentsOf: inside.map { Place(end: $0, kind: .insideWord) }, at: out.count - 1)
@@ -130,30 +146,38 @@ struct LineBreakPlaces {
     return places.map { place in
       let piece = start..<place.end
       start = place.end
-      let last = max(piece.lowerBound, visibleEnd(piece) - 1)
+      let atLineEnd = measure(piece, kind: place.kind)
       return LineSegment(
-        width: Double(widths.beforeNext[piece].reduce(0, +)), widthAtLineEnd: Double(endWidth(piece, kind: place.kind)),
-        gaps: gapsBefore[piece.upperBound] - gapsBefore[piece.lowerBound],
-        gapsAtLineEnd: gapsBefore[last] - gapsBefore[piece.lowerBound], breakAfter: place.kind)
+        width: Double(widths.beforeNext(in: piece)), widthAtLineEnd: atLineEnd.width,
+        gaps: gapsBefore[piece.upperBound] - gapsBefore[piece.lowerBound], gapsAtLineEnd: atLineEnd.gaps,
+        breakAfter: place.kind)
     }
   }
 
-  private func endWidth(_ piece: Range<Int>, kind: LineSegment.Break) -> CGFloat {
-    let visible = piece.lowerBound..<visibleEnd(piece)
-    guard let last = visible.last else { return 0 }
-    let hyphen = kind == .hyphen ? hyphenations[piece.upperBound] ?? 0 : 0
-    return widths.beforeNext[visible.dropLast()].reduce(0, +) + widths.atLineEnd[last] + (text.cutsAfter[last] ?? 0)
-      + hyphen
+  private func measure(_ characters: Range<Int>, kind: LineSegment.Break) -> LineMeasure {
+    let visible = characters.lowerBound..<visibleEnd(characters)
+    guard let last = visible.last else { return LineMeasure(width: 0, gaps: 0) }
+    var x: CGFloat = 0
+    var start = visible.lowerBound
+    for tab in tabs(in: visible) {
+      x = TabStops.systemDefault.end(
+        ofTabAt: x + widths.beforeNext(in: start..<tab), letterSpacing: text.letterSpacing(of: tab))
+      start = tab + 1
+    }
+    let hyphen = kind == .hyphen ? hyphenations[characters.upperBound] ?? 0 : 0
+    let width =
+      x + widths.beforeNext(in: start..<last) + widths.atLineEnd[last] + (text.cutsAfter[last] ?? 0) + hyphen
       - hang(ofLineEndingWith: visible)
+    return LineMeasure(width: Double(width), gaps: gapsBefore[last] - gapsBefore[start])
   }
 }
 
 private struct CharacterWidths {
-  private(set) var beforeNext: [CGFloat]
+  private var beforeNextUpTo: [CGFloat]
   private(set) var atLineEnd: [CGFloat]
 
   init(_ line: CTLine, _ text: SpacedText) {
-    beforeNext = [CGFloat](repeating: 0, count: text.characters.count)
+    var beforeNext = [CGFloat](repeating: 0, count: text.characters.count)
     atLineEnd = beforeNext
     var glyphs: [(x: CGFloat, character: Int)] = []
     for run in CTLineGetGlyphRuns(line) as! [CTRun] {
@@ -175,15 +199,8 @@ private struct CharacterWidths {
     for (i, glyph) in glyphs.enumerated() {
       beforeNext[glyph.character] += (glyphs[safe: i + 1]?.x ?? end) - glyph.x
     }
-    for (i, character) in text.characters.enumerated() where character.isTab {
-      let widestTab = Self.widthAtLineStart(character, in: text)
-      beforeNext[i] = widestTab
-      atLineEnd[i] = widestTab
-    }
+    beforeNextUpTo = beforeNext.reduce(into: [0]) { $0.append($0[$0.count - 1] + $1) }
   }
 
-  private static func widthAtLineStart(_ character: SpacedText.Character, in text: SpacedText) -> CGFloat {
-    let line = CTLineCreateWithAttributedString(text.original.attributedSubstring(from: character.range))
-    return CGFloat(CTLineGetTypographicBounds(line, nil, nil, nil))
-  }
+  func beforeNext(in r: Range<Int>) -> CGFloat { beforeNextUpTo[r.upperBound] - beforeNextUpTo[r.lowerBound] }
 }

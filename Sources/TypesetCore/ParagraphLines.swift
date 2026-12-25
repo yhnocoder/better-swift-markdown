@@ -24,6 +24,16 @@ public struct LineSegment: Sendable, Equatable {
   }
 }
 
+public struct LineMeasure: Sendable, Equatable {
+  public var width: Double
+  public var gaps: Int
+
+  public init(width: Double, gaps: Int) {
+    self.width = width
+    self.gaps = gaps
+  }
+}
+
 public enum LineFitness: Int, Sendable, Equatable {
   case normal, loose, veryLoose
 }
@@ -53,9 +63,10 @@ public struct ParagraphLines: Sendable {
   public let lines: [Line]
 
   public init(
-    _ segments: [LineSegment], goal: LineGoal, after previousLine: LineEnding? = nil, lineWidth: (Int) -> Double
+    _ segments: [LineSegment], goal: LineGoal, after previousLine: LineEnding? = nil,
+    measuredBy measureLine: ((Range<Int>) -> LineMeasure)? = nil, lineWidth: (Int) -> Double
   ) {
-    let measure = SegmentMeasure(segments)
+    let measure = SegmentMeasure(segments, measureLine)
     let evenness: LineSearch.Evenness
     switch goal {
     case .fullLines:
@@ -77,7 +88,7 @@ public struct ParagraphLines: Sendable {
       var end = start + 1
       var lastBetweenWords: Int?
       var next = start + 1
-      while next <= measure.count, measure.width(start..<next) <= width + SegmentMeasure.tolerance {
+      while next <= measure.count, measure.line(start..<next).width <= width + SegmentMeasure.tolerance {
         end = next
         if next == measure.count || measure.segments[next - 1].breakAfter != .insideWord { lastBetweenWords = next }
         next += 1
@@ -96,9 +107,11 @@ private struct SegmentMeasure {
   let segments: [LineSegment]
   private var widthBefore: [Double] = [0]
   private var gapsBefore: [Int] = [0]
+  private let measureLine: ((Range<Int>) -> LineMeasure)?
 
-  init(_ segments: [LineSegment]) {
+  init(_ segments: [LineSegment], _ measureLine: ((Range<Int>) -> LineMeasure)?) {
     self.segments = segments
+    self.measureLine = measureLine
     for s in segments {
       widthBefore.append(widthBefore[widthBefore.count - 1] + s.width)
       gapsBefore.append(gapsBefore[gapsBefore.count - 1] + s.gaps)
@@ -107,12 +120,12 @@ private struct SegmentMeasure {
 
   var count: Int { segments.count }
 
-  func width(_ r: Range<Int>) -> Double {
-    widthBefore[r.upperBound - 1] - widthBefore[r.lowerBound] + segments[r.upperBound - 1].widthAtLineEnd
-  }
-
-  func gaps(_ r: Range<Int>) -> Int {
-    gapsBefore[r.upperBound - 1] - gapsBefore[r.lowerBound] + segments[r.upperBound - 1].gapsAtLineEnd
+  func line(_ r: Range<Int>) -> LineMeasure {
+    if let measureLine { return measureLine(r) }
+    let (start, last) = (r.lowerBound, r.upperBound - 1)
+    return LineMeasure(
+      width: widthBefore[last] - widthBefore[start] + segments[last].widthAtLineEnd,
+      gaps: gapsBefore[last] - gapsBefore[start] + segments[last].gapsAtLineEnd)
   }
 }
 
@@ -189,12 +202,12 @@ private struct LineSearch {
   private mutating func addNodes(ending end: Int) {
     var best: [Outlook: Node] = [:]
     for start in stride(from: end - 1, through: 0, by: -1) {
-      let natural = measure.width(start..<end)
+      let natural = measure.line(start..<end)
       let isOneSegment = start == end - 1
-      guard isOneSegment || natural <= widestLine + SegmentMeasure.tolerance else { break }
+      guard isOneSegment || natural.width <= widestLine + SegmentMeasure.tolerance else { break }
       for i in nodesEnding[start] {
         let width = lineWidths[nodes[i].nextLine]
-        guard isOneSegment || natural <= width + SegmentMeasure.tolerance else { continue }
+        guard isOneSegment || natural.width <= width + SegmentMeasure.tolerance else { continue }
         let node = line(start..<end, after: i, natural: natural, width: width)
         let outlook = Outlook(nextLine: node.nextLine, ending: node.ending)
         if let other = best[outlook], !(node.cost < other.cost) { continue }
@@ -205,10 +218,10 @@ private struct LineSearch {
     nodes += best.values.sorted { ($0.previous ?? 0) < ($1.previous ?? 0) }
   }
 
-  private func line(_ r: Range<Int>, after previous: Int, natural: Double, width: Double) -> Node {
+  private func line(_ r: Range<Int>, after previous: Int, natural: LineMeasure, width: Double) -> Node {
     let before = nodes[previous]
     let isLast = r.upperBound == measure.count
-    let slack = max(0, width - natural)
+    let slack = max(0, width - natural.width)
     var cost = before.cost
     var fitness = LineFitness.normal
     if !isLast, measure.segments[r.upperBound - 1].breakAfter == .insideWord { cost.breaksInsideWords += 1 }
@@ -219,11 +232,10 @@ private struct LineSearch {
     case .spacing(let gapStretch, let looseLineLimit, let fillsLastLine):
       var badness = 0.0
       if !isLast || fillsLastLine, slack > SegmentMeasure.tolerance {
-        let gaps = measure.gaps(r)
-        let ratio = gaps > 0 ? slack / (Double(gaps) * gapStretch) : .infinity
+        let ratio = natural.gaps > 0 ? slack / (Double(natural.gaps) * gapStretch) : .infinity
         badness = min(Self.greatestBadness, 100 * ratio * ratio * ratio)
         fitness = ratio <= 0.5 ? .normal : ratio <= 1 ? .loose : .veryLoose
-        if gaps == 0 || slack > looseLineLimit * width {
+        if natural.gaps == 0 || slack > looseLineLimit * width {
           cost.demerits += Self.tooLooseDemerits * (slack / width) * (slack / width)
         }
       }

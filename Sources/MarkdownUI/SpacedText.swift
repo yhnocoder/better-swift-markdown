@@ -44,6 +44,10 @@ struct SpacedText {
     if tightensPunctuation { tighten() }
   }
 
+  func letterSpacing(of character: Int) -> CGFloat {
+    tightened.attribute(Self.kern, at: characters[character].range.location, effectiveRange: nil) as? CGFloat ?? 0
+  }
+
   func range(of r: Range<Int>) -> NSRange {
     guard let first = r.first, let last = r.last else { return NSRange() }
     let start = characters[first].range.location

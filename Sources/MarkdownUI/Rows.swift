@@ -360,8 +360,7 @@ struct BlockRows {
     let line = Cover.tableLine
     let spacing = 2 * ph + line
     let available = width.lineLimit
-    let (laidCells, content) = t.laid(in: available)
-    let cells = available == nil ? t.cells : laidCells
+    let content = t.contentWidths(in: available)
     let columns = TableColumns(
       longestLines: content.longestLines.map { Double($0) }, longestWords: content.longestWords.map { Double($0) },
       narrowestContent: Double(t.narrowestContent), cellSpacing: Double(spacing), border: Double(line),
@@ -381,12 +380,13 @@ struct BlockRows {
       x: x, width: total, columnLines: columnLines, radius: t.radius, drawableWidth: max(width.extent, total))
     cover(kind) {
       let overflow = $0.overflow
-      for (r, row) in cells.enumerated() {
+      for (r, row) in t.cells.enumerated() {
         var cx = x + line
         var height: CGFloat = 0
         var texts: [TextBlock] = []
         for (c, cell) in row.enumerated() {
-          let block = Self.set(cell, x: cx + ph, width: .limited(widths[c]), overflow: overflow)
+          let laid = cell.laid(in: min(widths[c], available ?? .infinity), shareOf: width.outer)
+          let block = Self.set(laid, x: cx + ph, width: .limited(widths[c]), overflow: overflow)
             .moved(by: pv)
           texts.append(block)
           height = max(height, block.frame.height + 2 * pv)
@@ -402,7 +402,7 @@ struct BlockRows {
         }
         $0.rows.append(
           Row(
-            above: line, height: height, below: r == cells.count - 1 ? line : 0,
+            above: line, height: height, below: r == t.cells.count - 1 ? line : 0,
             content: items.map { .item($0) }))
       }
     }

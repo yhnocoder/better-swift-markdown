@@ -33,9 +33,9 @@ struct PreparedText {
   var setting = LineSetting()
   var holdsCaret = true
 
-  func laid(in width: CGFloat?) -> PreparedText {
+  func laid(in width: CGFloat?, shareOf body: CGFloat?) -> PreparedText {
     var out = self
-    out.display = display.laid(in: width)
+    out.display = display.laid(in: width, shareOf: body)
     return out
   }
 }
@@ -111,12 +111,12 @@ struct PreparedTable {
 
   static let narrowestColumnSetByHand: Double = 25
 
-  func laid(in width: CGFloat?) -> (cells: [[PreparedText]], contentWidths: ColumnContentWidths) {
+  func contentWidths(in width: CGFloat?) -> ColumnContentWidths {
     switch contentWidths {
-    case .known(let widths): return (cells, widths)
+    case .known(let widths): return widths
     case .dependOnTableWidth:
-      let laid = cells.map { $0.map { $0.laid(in: width) } }
-      return (laid, ColumnContentWidths(laid.map { $0.map(\.display) }, columns: columns))
+      let laid = { (body: CGFloat?) in cells.map { $0.map { $0.display.laid(in: width, shareOf: body) } } }
+      return ColumnContentWidths(lines: laid(width), words: laid(nil), columns: columns)
     }
   }
 }
@@ -125,16 +125,21 @@ struct ColumnContentWidths {
   private(set) var longestLines: [CGFloat]
   private(set) var longestWords: [CGFloat]
 
-  init(_ cells: [[DisplayText]], columns: Int) {
-    longestLines = [CGFloat](repeating: 0, count: columns)
-    longestWords = longestLines
-    for row in cells {
-      for (c, d) in row.enumerated() {
-        let one = CTLineCreateWithAttributedString(d.string)
-        longestLines[c] = max(longestLines[c], CGFloat(CTLineGetTypographicBounds(one, nil, nil, nil)))
-        longestWords[c] = max(longestWords[c], Self.longestWord(d.string))
-      }
+  init(lines: [[DisplayText]], words: [[DisplayText]], columns: Int) {
+    longestLines = Self.widest(lines, columns) {
+      CGFloat(CTLineGetTypographicBounds(CTLineCreateWithAttributedString($0), nil, nil, nil))
     }
+    longestWords = Self.widest(words, columns, by: Self.longestWord)
+  }
+
+  private static func widest(_ cells: [[DisplayText]], _ columns: Int, by width: (NSAttributedString) -> CGFloat)
+    -> [CGFloat]
+  {
+    var out = [CGFloat](repeating: 0, count: columns)
+    for row in cells {
+      for (c, cell) in row.enumerated() { out[c] = max(out[c], width(cell.string)) }
+    }
+    return out
   }
 
   private static func breaksOnEitherSide(_ unit: unichar) -> Bool {
@@ -235,57 +240,57 @@ struct BlockGaps {
     }
   }
 
+  struct ItemEdge {
+    var given: CGFloat?
+    var own: CGFloat = 0
+  }
+
   struct Edges {
     fileprivate let spacing: Spacing
     fileprivate let margins: (top: CGFloat, bottom: CGFloat)
     fileprivate let fontSize: CGFloat
     fileprivate let given: (after: CGFloat?, before: CGFloat?)
-    fileprivate let givenToOuterItems: (after: CGFloat?, before: CGFloat?)?
+    fileprivate let outerItems: (top: ItemEdge, bottom: ItemEdge)?
   }
 
   func edges(_ b: MDBlock, in context: TextContext = .body) -> Edges {
     let own = givenSpaces?.space(b, in: context)
-    var givenToOuterItems: (after: CGFloat?, before: CGFloat?)?
+    var given = (after: own?.after, before: own?.before)
+    var outerItems: (top: ItemEdge, bottom: ItemEdge)?
     if case .list(let list) = b.kind {
-      givenToOuterItems = givenSpacesBetweenItems(
-        after: list.items.last?.children.last, before: list.items.first?.children.first)
+      let (top, bottom) = (topEdge(of: list.items.first), bottomEdge(of: list.items.last))
+      outerItems = (top, bottom)
+      if case .list = context { given = (bottom.given, top.given) }
     }
     return Edges(
-      spacing: spacing(b), margins: margins(b), fontSize: fontSize(b), given: (own?.after, own?.before),
-      givenToOuterItems: givenToOuterItems)
+      spacing: spacing(b), margins: margins(b), fontSize: fontSize(b), given: given, outerItems: outerItems)
   }
 
   private func givenGap(after p: Edges, before b: Edges) -> CGFloat? {
-    if let above = p.givenToOuterItems, let below = b.givenToOuterItems {
-      return Self.wider(above.after, below.before)
-    }
+    if let above = p.outerItems, let below = b.outerItems { return Self.givenGap(from: above.bottom, to: below.top) }
     guard p.given.after != nil || b.given.before != nil else { return nil }
     return max(p.given.after ?? p.margins.bottom, b.given.before ?? b.margins.top)
   }
 
-  private static func wider(_ a: CGFloat?, _ b: CGFloat?) -> CGFloat? {
-    guard let a, let b else { return a ?? b }
-    return max(a, b)
+  func bottomEdge(of item: MDListItem?) -> ItemEdge {
+    guard let item, let last = item.children.last else { return ItemEdge() }
+    let own = item.checked == nil ? margins(last).bottom : 0
+    if case .list(let nested) = last.kind { return ItemEdge(given: bottomEdge(of: nested.items.last).given, own: own) }
+    return ItemEdge(given: givenSpaces?.space(last, in: .list).after, own: own)
   }
 
-  func gapBetweenItems(after last: MDBlock?, before first: MDBlock?, isAfterTask: Bool) -> CGFloat {
-    let ownMargin = isAfterTask ? 0 : last.map { margins($0).bottom } ?? 0
-    let given = givenSpacesBetweenItems(after: last, before: first)
-    return max(given.after ?? ownMargin, given.before ?? 0)
+  func topEdge(of item: MDListItem?) -> ItemEdge {
+    guard let first = item?.children.first else { return ItemEdge() }
+    if case .list(let nested) = first.kind { return topEdge(of: nested.items.first) }
+    return ItemEdge(given: givenSpaces?.space(first, in: .list).before)
   }
 
-  func givenGapBetweenItems(after last: MDBlock?, before first: MDBlock?) -> CGFloat? {
-    let given = givenSpacesBetweenItems(after: last, before: first)
-    return Self.wider(given.after, given.before)
+  static func gap(from bottom: ItemEdge, to top: ItemEdge) -> CGFloat {
+    max(bottom.given ?? bottom.own, top.given ?? top.own)
   }
 
-  private func givenSpacesBetweenItems(after last: MDBlock?, before first: MDBlock?) -> (
-    after: CGFloat?, before: CGFloat?
-  ) {
-    (
-      last.flatMap { givenSpaces?.space($0, in: .list).after },
-      first.flatMap { givenSpaces?.space($0, in: .list).before }
-    )
+  static func givenGap(from bottom: ItemEdge, to top: ItemEdge) -> CGFloat? {
+    bottom.given == nil && top.given == nil ? nil : gap(from: bottom, to: top)
   }
 
   fileprivate enum Spacing { case paragraph, spacedLikeParagraph, ownMarginsOnly }
@@ -589,7 +594,7 @@ struct BlockPreparer {
       var items = self.items(group, marker: marker, style: style, depth: depth)
       if i > 0, !items.isEmpty {
         items[0].gapBefore =
-          gaps.givenGapBetweenItems(after: groups[i - 1].last?.children.last, before: group[0].children.first)
+          BlockGaps.givenGap(from: gaps.bottomEdge(of: groups[i - 1].last), to: gaps.topEdge(of: group[0]))
           ?? CGFloat(m.listMargin)
       }
       out.items += items
@@ -617,8 +622,7 @@ struct BlockPreparer {
     var out: [PreparedList.Item] = []
     var gapBefore: CGFloat = 0
     for (i, item) in list.enumerated() {
-      let nextGap = gaps.gapBetweenItems(
-        after: item.children.last, before: list[safe: i + 1]?.children.first, isAfterTask: item.checked != nil)
+      let nextGap = BlockGaps.gap(from: gaps.bottomEdge(of: item), to: gaps.topEdge(of: list[safe: i + 1]))
       defer { gapBefore = nextGap }
       if let checked = item.checked {
         let box = CGFloat(m.taskBox)
@@ -856,12 +860,13 @@ struct BlockPreparer {
         max(0, marginLeftToCaption)
       )
     }
+    let displays = cells.map { $0.map(\.display) }
     let dependsOnTableWidth = cells.contains { $0.contains { $0.display.dependsOnWidth } }
     return .table(
       PreparedTable(
         cells: cells, columns: columns,
         contentWidths: dependsOnTableWidth
-          ? .dependOnTableWidth : .known(ColumnContentWidths(cells.map { $0.map(\.display) }, columns: columns)),
+          ? .dependOnTableWidth : .known(ColumnContentWidths(lines: displays, words: displays, columns: columns)),
         narrowestContent: 2 * m.em(m.tableSize), sizesSetByHand: sizesSetByHand,
         cellPadding: (CGFloat(m.cellPadding[0]), CGFloat(m.cellPadding[1])), radius: CGFloat(m.tableRadius),
         narrowestTable: CGFloat(m.tableMinWidth), caption: caption))

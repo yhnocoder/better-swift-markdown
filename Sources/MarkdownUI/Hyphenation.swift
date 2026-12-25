@@ -43,7 +43,9 @@ enum Hyphenation {
     var out: [Range<Int>] = []
     let isBoundary = { (i: Int) -> Bool in
       let c = text.characters[i]
-      return c.isTrimmedAtLineEnd || c.isSpace || c.isAtom || c.first.isCJKLetter || CJKPunctuation(c.first) != nil
+      let isDigit = c.first.properties.numericType == .decimal
+      return c.isTrimmedAtLineEnd || c.isSpace || c.isAtom || (c.first.isCJKLetter && !isDigit)
+        || CJKPunctuation(c.first) != nil
     }
     for run in text.characters.indices.split(whereSeparator: isBoundary) {
       let isLetter = { (i: Int) in text.characters[i].first.properties.isAlphabetic }

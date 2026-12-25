@@ -400,12 +400,14 @@ extension MarkdownLayout {
     }
     scan(laid.items)
     guard let (t, l) = best else { return .text(offset: 0) }
+    if let character = t.character(under: point.x, in: l)?.location {
+      if let link = t.display.links.first(where: { NSLocationInRange(character, $0.0) }) { return .link(url: link.1) }
+      if let ref = t.display.refs.first(where: { NSLocationInRange(character, $0.0) }) {
+        return .ref(label: ref.1, target: ref.2)
+      }
+    }
     var i = l.painted.index(at: point.x - l.origin.x) ?? l.range.location
     i = min(max(i, l.range.location), l.range.location + l.range.length)
-    if let link = t.display.links.first(where: { NSLocationInRange(i, $0.0) }) { return .link(url: link.1) }
-    if let ref = t.display.refs.first(where: { NSLocationInRange(i, $0.0) }) {
-      return .ref(label: ref.1, target: ref.2)
-    }
     let map = t.display.toSource
     return .text(offset: i < map.count ? map[i] : t.display.endSource)
   }

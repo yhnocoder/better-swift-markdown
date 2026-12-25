@@ -408,6 +408,46 @@ struct ParagraphStyleTests {
     }
   }
 
+  @Test(arguments: [
+    "中文\t文字\t内容", "one two\tthree\tfour", "a\t\tb", "一二三四五六七八九\t十（十一）\t，十二",
+    String(repeating: "word ", count: 14) + "\tfar\tright",
+  ])
+  func aParagraphWithTabsThatFitsIsOneLine(_ source: String) {
+    for breaking in [ParagraphStyle.LineBreaking.lineByLine, .optimal, .balanced] {
+      let theme = body {
+        $0 = .publication
+        $0.hangsPunctuation = false
+        $0.lineBreaking = breaking
+      }
+      let natural = texts(layout(source, width: nil, theme))[0]
+      let width = rightEdge(natural.lines[0], in: natural)
+      #expect(natural.lines.count == 1)
+      #expect(texts(layout(source, width: width + 0.01, theme))[0].lines.count == 1)
+      #expect(texts(layout(source, width: width - 0.5, theme))[0].lines.count == 2)
+    }
+  }
+
+  @Test func linesWithTabsAreAsFullAsTheSystemMakesThem() throws {
+    let sources = [
+      String(repeating: "one\ttwo three\tfour ", count: 8), "a\tb\tc d e f g h i j k l m n o p q r s t",
+      "first\t" + String(repeating: "of us all ", count: 9) + "and\tlast",
+    ]
+    for source in sources {
+      for tracking in [nil, 0.1] {
+        for width in stride(from: 60 as CGFloat, through: 500, by: 3) {
+          let ranges = { (hyphenates: Bool) in
+            let theme = self.body {
+              $0.hyphenates = hyphenates
+              $0.trackingEms = tracking
+            }
+            return self.texts(self.layout(source, width: width, theme))[0].lines.map(\.range)
+          }
+          #expect(ranges(true) == ranges(false), "\(width)")
+        }
+      }
+    }
+  }
+
   @Test func textAfterALinesLastTabIsStillJustified() throws {
     let source = "a\t" + String(repeating: "窄栏两端对齐时前一行放得太满", count: 4)
     let text = try #require(texts(layout(source, width: 200, body { $0 = .publication })).first)
@@ -416,7 +456,7 @@ struct ParagraphStyleTests {
 
   @Test(arguments: [
     "internationalization123", "123internationalization", "#internationalization", "internationalization_",
-    "internationalization/", "x+internationalization",
+    "internationalization/", "x+internationalization", "internationalization１２３", "１２３internationalization",
   ])
   func aWordWithDigitsOrSymbolsIsNotHyphenated(_ source: String) throws {
     let text = try #require(texts(layout("see " + source, width: 75, body { $0.hyphenates = true })).first)
@@ -449,6 +489,61 @@ struct ParagraphStyleTests {
       #expect(abs(gap(source, nil, 0)) < 0.01, "\(source)")
     }
     #expect(gap("- a\n- [ ] b", nil, nil) == CGFloat(testTheme.metrics.listMargin))
+    #expect(gap("- [ ] a\n- b", nil, nil) == CGFloat(testTheme.metrics.listMargin))
+  }
+
+  @Test func anItemsOwnMarginHoldsWhereItsParagraphHasNoSpace() {
+    let theme = theme {
+      $0.list.spaceBeforeEms = 0
+      $0.list.spaceAfterEms = 0
+    }
+    let gap = { (source: String) -> CGFloat in
+      let found = self.texts(self.layout(source, width: 240, theme))
+      return found[1].frame.minY - found[0].frame.maxY
+    }
+    let margin = CGFloat(theme.metrics.headingMargins[0][1])
+    #expect(margin > 0)
+    for source in ["- # Title\n- b", "- # Title\n- [ ] b", "- # Title\n\n\n* b"] {
+      #expect(abs(gap(source) - margin) < 0.01, "\(source)")
+    }
+  }
+
+  @Test func spaceIsGivenAroundNestedItemsToo() {
+    let em = CGFloat(testTheme.metrics.bodySize)
+    let gaps = { (source: String, before: Double?, after: Double?) -> [CGFloat] in
+      let theme = self.theme {
+        $0.list.spaceBeforeEms = before
+        $0.list.spaceAfterEms = after
+      }
+      let frames = self.texts(self.layout(source, width: 300, theme)).map(\.frame)
+      return zip(frames, frames.dropFirst()).map { $1.minY - $0.maxY }
+    }
+    for source in ["- a\n  - b\n- c", "- a\n  - [ ] b\n- c", "- a\n  - b\n    - c\n- d"] {
+      for (before, after) in [(nil, 3.0), (3, nil), (3, 3)] as [(Double?, Double?)] {
+        #expect(gaps(source, before, after).allSatisfy { abs($0 - 3 * em) < 0.01 }, "\(source)")
+      }
+    }
+  }
+
+  @Test(arguments: ["😀", "链", "e\u{301}"])
+  func aStaticLayoutsHitFindsTheLinkUnderEitherHalf(_ character: String) throws {
+    let source = "前[\(character)](https://a.com)文中文测试"
+    for theme in [testTheme, body { $0 = .publication }] {
+      let layout = layout(source, width: 46, theme)
+      let line = try #require(texts(layout).first).lines[0]
+      let left = line.origin.x + line.painted.x(at: 1)
+      let right = line.origin.x + line.painted.x(at: 1 + character.utf16.count)
+      let y = line.top + line.height / 2
+      for part in [0.05, 0.25, 0.75, 0.95] {
+        #expect(layout.hit(CGPoint(x: left + (right - left) * part, y: y)) == .link(url: "https://a.com"), "\(part)")
+      }
+      for x in [left - 2, right + 2] {
+        guard case .text = layout.hit(CGPoint(x: x, y: y)) else {
+          Issue.record("a hit beside the link is the link")
+          continue
+        }
+      }
+    }
   }
 
   @Test(arguments: ["![a](a.png \"A caption for test\")", "前文 ![a](a.png \"A caption for test\") 后文"])

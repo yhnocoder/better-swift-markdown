@@ -86,10 +86,10 @@ final class WidthDependentAtom: @unchecked Sendable {
   let content: Content
   init(_ content: Content) { self.content = content }
 
-  func atom(in width: CGFloat?) -> AtomBox {
+  func atom(in width: CGFloat?, shareOf body: CGFloat?) -> AtomBox {
     switch content {
-    case .image(let i): i.atom(in: width)
-    case .annot(let a): a.atom(in: width)
+    case .image(let i): i.atom(in: width, shareOf: body)
+    case .annot(let a): a.atom(in: width, shareOf: body)
     }
   }
 }
@@ -105,9 +105,10 @@ struct WidthDependentImage {
   let margin: CGFloat
   let middleAboveBaseline: CGFloat
 
-  func atom(in width: CGFloat?) -> AtomBox {
+  func atom(in width: CGFloat?, shareOf body: CGFloat?) -> AtomBox {
     let isNarrowed = image.width != nil
-    let w = min(image.width.map { CGFloat($0) * (width ?? 0) } ?? natural.width, width ?? natural.width)
+    let preferred = image.width.map { CGFloat($0) * (body ?? 0) } ?? natural.width
+    let w = min(preferred, width ?? preferred)
     let size = CGSize(width: w, height: w * natural.height / natural.width)
     guard let caption, let width else {
       return atom(FigureBox(image: size, caption: nil, captionX: 0, captionGap: (0, 0)))
@@ -134,9 +135,9 @@ struct AnnotatedText {
   let below: Bool
   let fontSize: CGFloat
 
-  func atom(in width: CGFloat?) -> AtomBox {
+  func atom(in width: CGFloat?, shareOf body: CGFloat?) -> AtomBox {
     let text = BoxText(
-      words.laid(in: width).string, width: nil, lineHeight: lineHeight, strut: strut, center: false)
+      words.laid(in: width, shareOf: body).string, width: nil, lineHeight: lineHeight, strut: strut, center: false)
     let box = AnnotBox(text: text, note: note, color: color, below: below, fontSize: fontSize)
     return AtomBox(.annot(box), width: box.width, ascent: box.baseline, descent: box.height - box.baseline)
   }
@@ -158,9 +159,11 @@ struct DisplayText {
   var dependsOnWidth = false
   var holdsDisplayFormula = false
 
-  func laid(in width: CGFloat?) -> DisplayText {
+  func laid(in width: CGFloat?) -> DisplayText { laid(in: width, shareOf: width) }
+
+  func laid(in width: CGFloat?, shareOf body: CGFloat?) -> DisplayText {
     guard dependsOnWidth else { return self }
-    var out = replacing(Attr.widthDependentAtom) { (p: WidthDependentAtom, _) in p.atom(in: width) }
+    var out = replacing(Attr.widthDependentAtom) { (p: WidthDependentAtom, _) in p.atom(in: width, shareOf: body) }
     out.dependsOnWidth = false
     return out
   }
@@ -766,7 +769,7 @@ struct InlineBuilder {
       attrs[Attr.widthDependentAtom] = WidthDependentAtom(.annot(annot))
       out.dependsOnWidth = true
     } else {
-      let a = annot.atom(in: nil)
+      let a = annot.atom(in: nil, shareOf: nil)
       attrs[NSAttributedString.Key(kCTRunDelegateAttributeName as String)] = Self.delegate(a)
       attrs[Attr.atom] = a
     }

@@ -17,6 +17,18 @@ import Testing
       MarkdownDocument(source), width: nil, theme: testTheme, layout: info, resources: BaselineResources(math: nil))
   }
 
+  func expectImagesInTheirCells(_ l: MarkdownLayout) throws {
+    for image in l.images {
+      let cell = try #require(
+        l.laid.caretTexts.first {
+          $0.frame.minY <= image.frame.midY && $0.frame.maxY >= image.frame.midY
+            && $0.frame.minX <= image.frame.midX && $0.frame.maxX >= image.frame.midX
+        })
+      #expect(image.frame.width > 0 && image.frame.minX >= cell.frame.minX - 0.01)
+      #expect(image.frame.maxX <= cell.frame.maxX + 0.01)
+    }
+  }
+
   @Test func anImageWithAPercentageWidthTakesItsShareOfTheTextsWidth() throws {
     let words = "A line of text that decides how wide the document is"
     let l = natural("\(words)\n\n![a](small.png){width=50%}")
@@ -42,15 +54,32 @@ import Testing
   func aTableHoldsItsPercentageImagesInTheirCells(_ source: String) throws {
     let l = natural(source)
     #expect(l.laid.items.allSatisfy { $0.bounds.maxX <= l.size.width + 0.01 })
-    for image in l.images {
-      let cell = try #require(
-        l.laid.caretTexts.first {
-          $0.frame.minY <= image.frame.midY && $0.frame.maxY >= image.frame.midY
-            && $0.frame.minX <= image.frame.midX && $0.frame.maxX >= image.frame.midX
-        })
-      #expect(image.frame.width > 0 && image.frame.minX >= cell.frame.minX - 0.01)
-      #expect(image.frame.maxX <= cell.frame.maxX + 0.01)
+    try expectImagesInTheirCells(l)
+  }
+
+  @Test(arguments: [
+    "| A | B |\n|---|---|\n| ![a](small.png){width=100%} | text |",
+    "| A | B |\n|---|---|\n| ![a](small.png){width=100%} | ![b](small.png){width=100%} |",
+    "| A | B |\n|---|---|\n| words of text ![a](small.png){width=80%} | several words of text here |",
+    "- item\n\n  | A | B |\n  |---|---|\n  | ![a](small.png \"A caption\"){width=100%} | text |",
+  ])
+  func aTableOfAGivenWidthHoldsItsPercentageImages(_ source: String) throws {
+    _ = testFonts
+    for width in [160, 240, 400] as [CGFloat] {
+      let l = MarkdownLayout.make(
+        MarkdownDocument(source), width: width, theme: testTheme, layout: nil, resources: BaselineResources(math: nil))
+      #expect(l.laid.items.allSatisfy { $0.bounds.maxX <= width + 0.01 }, "\(width)")
+      try expectImagesInTheirCells(l)
+      #expect(l.images.allSatisfy { $0.frame.width > 20 })
     }
+  }
+
+  @Test func aPercentageImageWithRoomInATableIsAShareOfTheBody() throws {
+    _ = testFonts
+    let source = "| A | B |\n|---|---|\n| ![a](small.png){width=40%} | text |"
+    let l = MarkdownLayout.make(
+      MarkdownDocument(source), width: 400, theme: testTheme, layout: nil, resources: BaselineResources(math: nil))
+    #expect(abs(try #require(l.images.first).frame.width - 160) < 0.01)
   }
 
   @Test func anImageAtItsOwnWidthCounts() {
