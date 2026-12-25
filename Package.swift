@@ -58,13 +58,15 @@ let package = Package(
     .testTarget(name: "MarkdownCoreTests", dependencies: ["MarkdownCore"], resources: [.copy("Fixtures")]),
     // what a test process may not show or touch, replaced in a test process only
     .target(name: "TestGuard"),
+    .target(name: "TypesetCore"),
+    .testTarget(name: "TypesetCoreTests", dependencies: ["TypesetCore"]),
     // Markdown laid out and drawn with Core Text, edited in place; formulas and diagrams in JavaScriptCore
     .target(
-      name: "MarkdownUI", dependencies: ["MarkdownCore", "CodeUI", "TestGuard"],
+      name: "MarkdownUI", dependencies: ["MarkdownCore", "CodeUI", "TypesetCore", "TestGuard"],
       resources: [.copy("Assets")]),
     .testTarget(
       name: "MarkdownUITests", dependencies: ["MarkdownUI", "TestGuard", "CodeUI"],
-      resources: [.copy("Fonts")]),
+      resources: [.copy("Fonts"), .copy("Baseline")]),
     .executableTarget(name: "MarkdownBench", dependencies: ["MarkdownCore", "MarkdownUI", "CodeUI"]),
     // a .md file read and edited in the sample look, its code coloured by TreeSitterHighlight
     .executableTarget(

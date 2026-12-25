@@ -24,7 +24,7 @@ import Testing
         }
       }
     }
-    return walk(l.items)
+    return walk(l.laid.items)
   }
 
   func runFonts(_ l: MarkdownLayout) -> [(String, CTFont, CGFloat)] {
@@ -92,7 +92,7 @@ import Testing
   @Test func aDiagramIsCentred() throws {
     let e = try #require(engines)
     let l = layout("```mermaid\nflowchart LR\n  A --> B\n```", resources: MathResources(math: e))
-    let frames = l.items.compactMap { item -> CGRect? in
+    let frames = l.laid.items.compactMap { item -> CGRect? in
       if case .clip(_, let inner) = item, case .diagram(_, _, let f) = inner.first { return f }
       return nil
     }
@@ -122,6 +122,6 @@ import Testing
     let l = MarkdownLayout.make(
       MarkdownDocument("# 标题\n\n正文 **bold** `code` and 中文 text"), width: 300, theme: t, layout: nil,
       resources: TestResources())
-    #expect(!l.items.isEmpty)
+    #expect(!l.laid.items.isEmpty)
   }
 }

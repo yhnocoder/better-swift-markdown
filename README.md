@@ -17,10 +17,12 @@ macOS 27 or later, Swift 6.
 | `TreeSitterCore` | Foundation, tree-sitter | tree-sitter without a view: the grammars of Python, Rust and C, C++ and CUDA (`Language`), trees parsed over UTF-16 code units, whole or again after an edit (`SyntaxTree`, `TreeEdit`, `diffEdit`), their nodes, and queries with `#match?` and `#any-of?` (`Query`), for a host that reads code itself. |
 | `TreeSitterHighlight` | CodeUI, TreeSitterCore | A `CodeHighlighter` on tree-sitter: Python, Rust, C, C++ and CUDA built in, any other grammar registered by the host; incremental parsing while text is edited (`HighlightSession`). |
 | `MarkdownCore` | Foundation, CodeCore | Markdown as a document: block and inline lexing (marked's rules, JavaScript regex semantics), the source operations of the editor (blocks moved, lists indented, tables edited, paste shaped), all on the source text. |
-| `MarkdownUI` | AppKit, MarkdownCore, CodeUI | Markdown drawn and edited: `BlockLayout` (a document laid out at a width in a `MarkdownTheme`), drawing at any scale, and `MarkdownEditorView` (caret, selection, menus, find, tables, images, formulas, diagrams). |
+| `MarkdownUI` | AppKit, MarkdownCore, CodeUI, TypesetCore | Markdown drawn and edited: `BlockLayout` (a document laid out at a width in a `MarkdownTheme`), drawing at any scale, and `MarkdownEditorView` (caret, selection, menus, find, tables, images, formulas, diagrams). |
 | `TestGuard` | AppKit | What a test process may not show or touch (menus, alerts, panels, the browser, Finder, the general pasteboard), replaced in a test process only. The editor puts it in; a host whose own tests make windows can too. |
 
-`CodeCore`, `TreeSitterCore` and `MarkdownCore` have no UI and can run anywhere Foundation does.
+`CodeCore`, `TreeSitterCore` and `MarkdownCore` have no UI and can run anywhere Foundation does. So does `TypesetCore`, a
+target of the package and not a product: it computes the widths of a table's columns from the measured widths of its
+cells.
 
 ## Code
 
@@ -88,7 +90,9 @@ editor.delegate = self   // MarkdownEditorDelegate: the text as edited, size cha
   (`MarkdownAssets.engines()`) run MathJax and Mermaid in JavaScriptCore; a host that leaves them out gets formulas and
   diagrams as their source.
 - **`MarkdownTheme`**: colours, fonts, sizes and spacing, one value per CSS variable of the web editor's stylesheet.
-  `MarkdownTheme.sample(dark:)` is a look to start from.
+  `MarkdownTheme.sample(dark:)` is a look to start from. It has two parts: `typography` (`MarkdownTypography`) decides
+  the layout, `palette` (`MarkdownPalette`) only the colours. When the system's appearance switches,
+  `editor.recolour(palette)` or `layout.palette = palette` draws the same layout in other colours.
 - **Fonts**: the font families a theme names come from the system, or from the host's own files: set
   `MarkdownAssets.fontFolder` and `MarkdownAssets.fontFiles` before the first layout, and each family is registered
   the first time it is drawn with.

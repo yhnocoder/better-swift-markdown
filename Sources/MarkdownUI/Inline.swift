@@ -8,11 +8,11 @@ struct InlineStyle {
   var size: CGFloat
   var weight: Double
   var italic = false
-  var color: MDColor
+  var color: Ink
   var mono = false
-  var strike: MDColor?
-  var underline: MDColor?
-  var highlight: MDColor?
+  var strike: Ink?
+  var underline: Ink?
+  var highlight: Ink?
   /// a stroke width around the glyphs, as a share of the size (bold in Ink Wash)
   var stroke: Double = 0
   /// inline code and kbd: a box behind the text
@@ -27,8 +27,8 @@ struct InlineStyle {
 
 /// A box drawn behind inline code or kbd
 struct InlineBox: Hashable {
-  var fill: MDColor?
-  var stroke: MDColor?
+  var fill: Ink?
+  var stroke: Ink?
   var radius: CGFloat
   /// the horizontal padding inside it: spacers before and after the text make room for it
   var pad: CGFloat
@@ -36,11 +36,14 @@ struct InlineBox: Hashable {
 
 /// Attribute keys the layout reads back after CoreText has set the lines
 enum Attr {
+  static let ink = NSAttributedString.Key("md.ink")
+  static let strokeToFontSize = NSAttributedString.Key("md.strokeToFontSize")
   static let box = NSAttributedString.Key("md.box")
   static let boxID = NSAttributedString.Key("md.boxID")
   static let strike = NSAttributedString.Key("md.strike")
   static let highlight = NSAttributedString.Key("md.highlight")
   static let atom = NSAttributedString.Key("md.atom")
+  static let widthDependentAtom = NSAttributedString.Key("md.widthDependentAtom")
   static let link = NSAttributedString.Key("md.link")
   static let underline = NSAttributedString.Key("md.underline")
   static let ref = NSAttributedString.Key("md.ref")
@@ -73,6 +76,70 @@ final class AtomBox: @unchecked Sendable {
   }
 }
 
+final class WidthDependentAtom: @unchecked Sendable {
+  enum Content {
+    case image(WidthDependentImage)
+    case annot(AnnotatedText)
+  }
+  let content: Content
+  init(_ content: Content) { self.content = content }
+
+  func atom(in width: CGFloat) -> AtomBox {
+    switch content {
+    case .image(let i): i.atom(in: width)
+    case .annot(let a): a.atom(in: width)
+    }
+  }
+}
+
+struct WidthDependentImage {
+  let image: MDImage
+  let nth: Int
+  let natural: CGSize
+  let caption: DisplayText?
+  let captionStrut: CTFont
+  let captionLineHeight: CGFloat
+  let captionGap: (CGFloat, CGFloat)
+  let margin: CGFloat
+  let middleAboveBaseline: CGFloat
+
+  func atom(in width: CGFloat) -> AtomBox {
+    let isNarrowed = image.width != nil
+    let w = min(image.width.map { CGFloat($0) * width } ?? natural.width, width)
+    let size = CGSize(width: w, height: w * natural.height / natural.width)
+    guard let caption else {
+      return atom(FigureBox(image: size, caption: nil, captionX: 0, captionGap: (0, 0)))
+    }
+    let captionWidth = isNarrowed ? width : w
+    let text = BoxText(
+      caption.laid(in: captionWidth).string, width: captionWidth, lineHeight: captionLineHeight, strut: captionStrut,
+      center: true)
+    return atom(FigureBox(image: size, caption: text, captionX: (w - captionWidth) / 2, captionGap: captionGap))
+  }
+
+  private func atom(_ figure: FigureBox) -> AtomBox {
+    InlineBuilder.imageAtom(
+      image, nth: nth, figure, broken: false, margin: margin, middleAboveBaseline: middleAboveBaseline)
+  }
+}
+
+struct AnnotatedText {
+  let words: DisplayText
+  let strut: CTFont
+  let lineHeight: CGFloat
+  let note: BoxText
+  let color: Ink
+  let below: Bool
+  let fontSize: CGFloat
+
+  func atom(in width: CGFloat) -> AtomBox {
+    let text = BoxText(
+      words.laid(in: width).string, width: nil, lineHeight: lineHeight, strut: strut, center: false)
+    let box = AnnotBox(text: text, note: note, color: color, below: below, fontSize: fontSize)
+    return AtomBox(.annot(box), width: box.width, ascent: box.baseline, descent: box.height - box.baseline)
+  }
+}
+
 /// An inline text made ready for CoreText: the display string (markers left out, atoms one character each) and, for each
 /// of its UTF-16 units, the source offset it shows
 struct DisplayText {
@@ -86,29 +153,45 @@ struct DisplayText {
   /// links in display ranges, for hits
   var links: [(NSRange, String)] = []
   var refs: [(NSRange, String, String?)] = []
+  var dependsOnWidth = false
+
+  func laid(in width: CGFloat) -> DisplayText {
+    guard dependsOnWidth else { return self }
+    var out = self
+    let s = NSMutableAttributedString(attributedString: string)
+    string.enumerateAttribute(Attr.widthDependentAtom, in: NSRange(location: 0, length: string.length)) {
+      value, range, _ in
+      guard let p = value as? WidthDependentAtom else { return }
+      let atom = p.atom(in: width)
+      s.removeAttribute(Attr.widthDependentAtom, range: range)
+      s.addAttributes(
+        [NSAttributedString.Key(kCTRunDelegateAttributeName as String): InlineBuilder.delegate(atom), Attr.atom: atom],
+        range: range)
+    }
+    out.string = s
+    out.dependsOnWidth = false
+    return out
+  }
 }
 
 /// Builds display text for one inline text: every marker hidden (the static picture is the editor with the caret
 /// nowhere), or, with the caret at `head`, the markers and source of the constructs it is in shown (editor/inline.ts)
 struct InlineBuilder {
-  let theme: MarkdownTheme
+  let typography: MarkdownTypography
   let resources: MarkdownResources
   /// the caret, whose constructs show their markers; nil: nowhere
   var head: Int?
   /// how many images of each address came before, for MarkdownImageSlot.nth
   var imageCounts: [String: Int]
-  /// the width images are sized against (the body's)
-  let bodyWidth: CGFloat
   var out = DisplayText()
   private var boxCount = 0
   /// while an atom is written: where its source ends, for each unit it puts out
   private var atomEnd: Int?
 
-  init(theme: MarkdownTheme, resources: MarkdownResources, imageCounts: [String: Int], bodyWidth: CGFloat) {
-    self.theme = theme
+  init(typography: MarkdownTypography, resources: MarkdownResources, imageCounts: [String: Int] = [:]) {
+    self.typography = typography
     self.resources = resources
     self.imageCounts = imageCounts
-    self.bodyWidth = bodyWidth
   }
 
   mutating func build(_ text: MDText, _ inlines: [MDInline], _ style: InlineStyle) -> DisplayText {
@@ -145,7 +228,7 @@ struct InlineBuilder {
   }
 
   private mutating func inline(_ i: MDInline, _ u: [UInt16], _ offsets: [Int], _ r: Range<Int>, _ style: InlineStyle) {
-    let m = theme.metrics
+    let m = typography.metrics
     var s = style
     let innerRange = i.inner.map { index(offsets, $0.lowerBound)..<index(offsets, $0.upperBound) }
     let act = MarkdownEditing.active(i, head: head)
@@ -163,7 +246,7 @@ struct InlineBuilder {
         if act { return marked(i, u, offsets, r, inner, style, style) }
         plain(u, offsets, inner, style)
       } else {
-        s.color = theme.colors.ink3
+        s.color = Ink(.ink3)
         plain(u, offsets, r, s)
       }
       return
@@ -172,22 +255,22 @@ struct InlineBuilder {
       s.stroke = m.strongStroke
     case .emphasis: s.italic = true
     case .strike:
-      s.strike = theme.colors.ink2
-      s.color = theme.colors.ink2
-    case .highlight: s.highlight = theme.marks.highlight
+      s.strike = Ink(.ink2)
+      s.color = Ink(.ink2)
+    case .highlight: s.highlight = Ink(.highlight)
     case .underline: s.underline = s.color
     case .code:
-      s.families = theme.fonts.mono
+      s.families = typography.fonts.mono
       s.mono = true
       s.size = m.em(m.inlineCodeSize)
       s.weight = 400
       s.box = InlineBox(
-        fill: theme.colors.fill, stroke: nil, radius: CGFloat(m.inlineCodeRadius), pad: CGFloat(m.inlineCodePadding))
+        fill: Ink(.fill), stroke: nil, radius: CGFloat(m.inlineCodeRadius), pad: CGFloat(m.inlineCodePadding))
     case .kbd:
-      s.families = theme.fonts.mono
+      s.families = typography.fonts.mono
       s.mono = true
       s.size = m.em(m.kbdSize)
-      s.box = InlineBox(fill: nil, stroke: theme.colors.hair, radius: 4, pad: CGFloat(m.kbdPadding))
+      s.box = InlineBox(fill: nil, stroke: Ink(.hair), radius: 4, pad: CGFloat(m.kbdPadding))
     case .subscript:
       s.shift = -1
       s.size = style.size * 0.75
@@ -195,8 +278,8 @@ struct InlineBuilder {
       s.shift = 1
       s.size = style.size * 0.75
     case .link(let url), .autolink(let url):
-      s.color = theme.colors.link
-      s.underline = theme.colors.link.alpha(m.linkUnderlineAlpha)
+      s.color = Ink(.link)
+      s.underline = Ink(.link).alpha(m.linkUnderlineAlpha)
       let start = out.string.length
       let from = offsets[min(r.lowerBound, offsets.count - 1)]
       let to = offsets[min(r.upperBound, offsets.count - 1)]
@@ -215,9 +298,9 @@ struct InlineBuilder {
         let paren = index(offsets, tail.lowerBound)
         plain(u, offsets, inner.upperBound..<paren, ms)
         var chip = style
-        chip.color = theme.colors.ink3
+        chip.color = Ink(.ink3)
         chip.size = style.size * 0.85
-        chip.families = theme.fonts.body
+        chip.families = typography.fonts.body
         append(Self.shortURL(url), attributes(chip), source: [tail.lowerBound], end: to)
       } else if act {
         marked(i, u, offsets, r, innerRange, style, s)
@@ -254,12 +337,12 @@ struct InlineBuilder {
   /// upright, regular, undecorated
   func markerStyle(_ outer: InlineStyle) -> InlineStyle {
     var s = outer
-    s.families = theme.fonts.mono
+    s.families = typography.fonts.mono
     s.mono = true
-    s.size = outer.size * CGFloat(theme.metrics.markerSize)
+    s.size = outer.size * CGFloat(typography.metrics.markerSize)
     s.weight = 400
     s.italic = false
-    s.color = theme.colors.ink3.alpha(theme.metrics.markerAlpha)
+    s.color = Ink(.ink3).alpha(typography.metrics.markerAlpha)
     s.strike = nil
     s.underline = nil
     s.stroke = 0
@@ -310,10 +393,10 @@ struct InlineBuilder {
   ) {
     var s = style
     if case .math = atom {
-      s.families = theme.fonts.mono
+      s.families = typography.fonts.mono
       s.mono = true
-      s.size = style.size * CGFloat(theme.metrics.texSourceSize)
-      s.color = theme.colors.ink2
+      s.size = style.size * CGFloat(typography.metrics.texSourceSize)
+      s.color = Ink(.ink2)
       s.weight = 400
       s.italic = false
     }
@@ -452,18 +535,15 @@ struct InlineBuilder {
     let font = FontBook.font(s.families, size: s.size, weight: s.weight, italic: s.italic, ligatures: s.ligatures)
     var a: [NSAttributedString.Key: Any] = [
       NSAttributedString.Key(kCTFontAttributeName as String): font,
-      NSAttributedString.Key(kCTForegroundColorAttributeName as String): s.color.cg,
+      NSAttributedString.Key(kCTForegroundColorFromContextAttributeName as String): true,
+      Attr.ink: s.color,
       Attr.face: font,
     ]
     if let c = s.strike { a[Attr.strike] = c }
     if let c = s.highlight { a[Attr.highlight] = c }
     // underlines are drawn by the layout (CoreText's sit too close to the text for text-underline-offset)
     if let c = s.underline { a[Attr.underline] = c }
-    if s.stroke > 0 {
-      // a negative stroke width fills and strokes (percent of the size)
-      a[NSAttributedString.Key(kCTStrokeWidthAttributeName as String)] = -s.stroke * 100
-      a[NSAttributedString.Key(kCTStrokeColorAttributeName as String)] = s.color.cg
-    }
+    if s.stroke > 0 { a[Attr.strokeToFontSize] = s.stroke }
     if let b = s.box { a[Attr.box] = b }
     if s.kern != 0 { a[NSAttributedString.Key(kCTKernAttributeName as String)] = s.kern }
     if s.shift != 0 {
@@ -491,13 +571,14 @@ struct InlineBuilder {
       append("\u{2028}", attributes(style), source: [source])
     case .html(let raw):
       var s = style
-      s.families = theme.fonts.mono
-      s.size = theme.metrics.em(theme.metrics.htmlSize)
-      s.color = theme.colors.ink3
+      s.families = typography.fonts.mono
+      s.size = typography.metrics.em(typography.metrics.htmlSize)
+      s.color = Ink(.ink3)
       append(raw, attributes(s), source: [source])
     case .ref(let label, let target):
       let box = RefBox(
-        label: label, target: target, hit: resources.ref(label: label, target: target), style: style, theme: theme)
+        label: label, target: target, hit: resources.ref(label: label, target: target), style: style,
+        typography: typography)
       let a = AtomBox(.ref(box), width: box.width, ascent: box.ascent, descent: box.descent)
       var attrs = attributes(style)
       attrs[NSAttributedString.Key(kCTRunDelegateAttributeName as String)] = Self.delegate(a)
@@ -543,92 +624,95 @@ struct InlineBuilder {
     }
     // no typesetter (or the formula does not typeset): its TeX, in the code font
     var s = style
-    s.families = theme.fonts.mono
-    s.size = theme.metrics.em(theme.metrics.inlineCodeSize)
-    s.color = theme.colors.ink2
+    s.families = typography.fonts.mono
+    s.size = typography.metrics.em(typography.metrics.inlineCodeSize)
+    s.color = Ink(.ink2)
     append(display ? "$$\(latex)$$" : "$\(latex)$", attributes(s), source: [source])
   }
 
   private mutating func imageAtom(_ img: MDImage, source: Int, _ style: InlineStyle) {
     let nth = imageCounts[img.src, default: 0]
     imageCounts[img.src] = nth + 1
-    let m = theme.metrics
+    let m = typography.metrics
     let natural = img.broken ? nil : resources.imageSize(img.src)
     let loading = natural == nil && !img.broken && resources.imageLoading(img.src)
-    let figure: FigureBox
-    if loading {
-      figure = FigureBox(image: .zero, caption: nil, captionX: 0, captionGap: (0, 0))
-    } else if let n = natural, n.width > 0, n.height > 0 {
-      // a CSS px is a point: the image at its own size, at most the body's width; {width=N%} a share of the body
-      let w = min(img.width.map { CGFloat($0) * bodyWidth } ?? n.width, bodyWidth)
-      // not rounded: the page keeps a fraction of a pixel (layout units of 1/64)
-      let size = CGSize(width: w, height: w * n.height / n.width)
-      let cap = img.caption.trimmingCharacters(in: .whitespacesAndNewlines)
-      if cap.isEmpty {
-        figure = FigureBox(image: size, caption: nil, captionX: 0, captionGap: (0, 0))
-      } else {
-        // the caption is inline Markdown at 0.76em in the second ink, centred, as wide as the image (the body when the
-        // image is narrowed)
-        var cs = style
-        cs.size = style.size * CGFloat(m.captionSize)
-        cs.color = theme.colors.ink2
-        cs.weight = 400
-        let capWidth = img.width == nil ? w : bodyWidth
-        var sub = InlineBuilder(theme: theme, resources: resources, imageCounts: [:], bodyWidth: capWidth)
-        let doc = MarkdownDocument(cap)
-        let d: DisplayText
-        if let b = doc.blocks.first, let t = b.inlineText {
-          d = sub.build(t, b.inlines, cs)
-        } else {
-          d = sub.build(MDText(string: cap, offsets: Array(repeating: 0, count: cap.utf16.count + 1)), [], cs)
-        }
-        let strut = FontBook.font(cs.families, size: cs.size, weight: cs.weight)
-        let text = BoxText(
-          d.string, width: capWidth, lineHeight: cs.size * CGFloat(m.captionLineHeight), strut: strut, center: true)
-        figure = FigureBox(
-          image: size, caption: text, captionX: (w - capWidth) / 2,
-          captionGap: (CGFloat(m.captionMargin[0]), CGFloat(m.captionMargin[1])))
-      }
-    } else {
-      // an image there is nothing to show for: a quiet line naming it, the alt text or else the address
-      var ls = style
-      ls.families = theme.fonts.body
-      ls.size = 11.5
-      ls.weight = 400
-      ls.color = theme.colors.ink3
-      // image.ts missingImage: "Image failed to load · " and the alt text, or else the address
-      let name = "Image failed to load · " + (img.alt.isEmpty ? img.src : img.alt)
-      let label = NSAttributedString(string: name, attributes: attributes(ls))
-      let strut = FontBook.font(ls.families, size: 11.5)
-      figure = FigureBox(
-        brokenLabel: BoxText(
-          label, width: nil, lineHeight: 11.5 * 1.5, strut: strut, center: false))
-    }
-    // inline-block, vertical-align: middle, 4px margins (a broken one's too: the editor draws it in .md-img as an image):
-    // centred on the baseline plus half an x-height
     let margin = CGFloat(m.imageMargin)
-    let font = FontBook.font(style.families, size: style.size, weight: style.weight)
-    let mid = CTFontGetXHeight(font) / 2
-    let half = figure.height / 2 + margin
-    let a = AtomBox(
-      .image(
-        src: img.src, nth: nth, figure: figure, broken: natural == nil && !loading, frame: img.frame, loops: img.loops),
-      width: figure.width, ascent: half + mid, descent: max(0, half - mid))
+    let halfXHeight = CTFontGetXHeight(FontBook.font(style.families, size: style.size, weight: style.weight)) / 2
     var attrs = attributes(style)
-    attrs[NSAttributedString.Key(kCTRunDelegateAttributeName as String)] = Self.delegate(a)
-    attrs[Attr.atom] = a
+    if let n = natural, n.width > 0, n.height > 0 {
+      let cs = captionStyle(in: style)
+      attrs[Attr.widthDependentAtom] = WidthDependentAtom(
+        .image(
+          WidthDependentImage(
+            image: img, nth: nth, natural: n, caption: caption(img, cs),
+            captionStrut: FontBook.font(cs.families, size: cs.size, weight: cs.weight),
+            captionLineHeight: cs.size * CGFloat(m.captionLineHeight),
+            captionGap: (CGFloat(m.captionMargin[0]), CGFloat(m.captionMargin[1])), margin: margin,
+            middleAboveBaseline: halfXHeight)))
+      out.dependsOnWidth = true
+    } else {
+      let figure =
+        loading ? FigureBox(image: .zero, caption: nil, captionX: 0, captionGap: (0, 0)) : failedImageBox(img, style)
+      let a = Self.imageAtom(
+        img, nth: nth, figure, broken: natural == nil && !loading, margin: margin, middleAboveBaseline: halfXHeight)
+      attrs[NSAttributedString.Key(kCTRunDelegateAttributeName as String)] = Self.delegate(a)
+      attrs[Attr.atom] = a
+    }
     append("\u{FFFC}", attrs, source: [source])
+  }
+
+  private func captionStyle(in style: InlineStyle) -> InlineStyle {
+    var s = style
+    s.size = style.size * CGFloat(typography.metrics.captionSize)
+    s.color = Ink(.ink2)
+    s.weight = 400
+    return s
+  }
+
+  private func caption(_ img: MDImage, _ style: InlineStyle) -> DisplayText? {
+    let markdown = img.caption.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !markdown.isEmpty else { return nil }
+    var sub = InlineBuilder(typography: typography, resources: resources)
+    if let b = MarkdownDocument(markdown).blocks.first, let t = b.inlineText {
+      return sub.build(t, b.inlines, style)
+    }
+    let plain = MDText(string: markdown, offsets: Array(repeating: 0, count: markdown.utf16.count + 1))
+    return sub.build(plain, [], style)
+  }
+
+  private func failedImageBox(_ img: MDImage, _ style: InlineStyle) -> FigureBox {
+    let size: CGFloat = 11.5
+    var s = style
+    s.families = typography.fonts.body
+    s.size = size
+    s.weight = 400
+    s.color = Ink(.ink3)
+    let name = "Image failed to load · " + (img.alt.isEmpty ? img.src : img.alt)
+    let label = NSAttributedString(string: name, attributes: attributes(s))
+    let strut = FontBook.font(s.families, size: size)
+    return FigureBox(brokenLabel: BoxText(label, width: nil, lineHeight: size * 1.5, strut: strut, center: false))
+  }
+
+  static func imageAtom(
+    _ img: MDImage, nth: Int, _ figure: FigureBox, broken: Bool, margin: CGFloat,
+    middleAboveBaseline: CGFloat
+  ) -> AtomBox {
+    let half = figure.height / 2 + margin
+    return AtomBox(
+      .image(src: img.src, nth: nth, figure: figure, broken: broken, frame: img.frame, loops: img.loops),
+      width: figure.width, ascent: half + middleAboveBaseline,
+      descent: max(0, half - middleAboveBaseline))
   }
 
   /// {text|note}: an inline block, the annotated text on one line under (over) a rail with the note
   private mutating func annotAtom(
     _ words: String, note: String, color: String, below: Bool, source: Int, _ style: InlineStyle
   ) {
-    let c = theme.marks.annotations[color] ?? theme.colors.link
+    let c = Ink(.annotation(color))
     // the annotated words are inline Markdown, drawn as the static render draws them (editor/widgets.ts staticInline),
     // with the formatting around the annotation carried in: the annotation is the outermost mark (schema.ts), so a
     // highlight, link or strike around it is drawn on its words, over its tint
-    var sub = InlineBuilder(theme: theme, resources: resources, imageCounts: [:], bodyWidth: bodyWidth)
+    var sub = InlineBuilder(typography: typography, resources: resources)
     let doc = MarkdownDocument(words)
     if doc.blocks.count == 1, let b = doc.blocks.first, b.kind == .paragraph, let t = b.inlineText {
       _ = sub.build(t, b.inlines, style)
@@ -637,12 +721,10 @@ struct InlineBuilder {
       _ = sub.build(MDText(string: words, offsets: Array(0...(words as NSString).length)), [], style)
     }
     let strut = FontBook.font(style.families, size: style.size, weight: style.weight)
-    let lh = CGFloat(theme.metrics.lineHeight) * style.size
-    let text = BoxText(
-      sub.out.string, width: nil, lineHeight: lh, strut: strut, center: false)
+    let lh = CGFloat(typography.metrics.lineHeight) * style.size
     // the note: 1.1em of the hand font, line height 1.15, in the annotation's colour
     var ns = style
-    ns.families = theme.fonts.hand.isEmpty ? theme.fonts.body : theme.fonts.hand
+    ns.families = typography.fonts.hand.isEmpty ? typography.fonts.body : typography.fonts.hand
     ns.size = style.size * 1.1
     ns.weight = 400
     ns.italic = false
@@ -651,16 +733,22 @@ struct InlineBuilder {
     let noteText = BoxText(
       NSAttributedString(string: note, attributes: attributes(ns)), width: nil, lineHeight: ns.size * 1.15,
       strut: noteFont, center: false)
-    let box = AnnotBox(text: text, note: noteText, color: c, below: below, fontSize: style.size)
-    let a = AtomBox(.annot(box), width: box.width, ascent: box.baseline, descent: box.height - box.baseline)
+    let annot = AnnotatedText(
+      words: sub.out, strut: strut, lineHeight: lh, note: noteText, color: c, below: below, fontSize: style.size)
     // its words carry the highlight and lines around it; drawn under the whole box too, they would sit under the tint
     var outer = style
     outer.highlight = nil
     outer.underline = nil
     outer.strike = nil
     var attrs = attributes(outer)
-    attrs[NSAttributedString.Key(kCTRunDelegateAttributeName as String)] = Self.delegate(a)
-    attrs[Attr.atom] = a
+    if sub.out.dependsOnWidth {
+      attrs[Attr.widthDependentAtom] = WidthDependentAtom(.annot(annot))
+      out.dependsOnWidth = true
+    } else {
+      let a = annot.atom(in: 0)
+      attrs[NSAttributedString.Key(kCTRunDelegateAttributeName as String)] = Self.delegate(a)
+      attrs[Attr.atom] = a
+    }
     append("\u{FFFC}", attrs, source: [source])
   }
 

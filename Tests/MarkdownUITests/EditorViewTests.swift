@@ -20,7 +20,7 @@ import Testing
     #expect(TestGuard.guardsContextMenus && TestGuard.guardsOpening && TestGuard.guardsPasteboard)
   }
 
-  static let text = """
+  nonisolated static let text = """
     # Title with **bold**
 
     Body with **bold**, *em*, `code` and ==hl==. 中文混排一段，看看折行是不是一样。
@@ -64,6 +64,72 @@ import Testing
         NSGraphicsContext.current = nil
       }, size, scale: 2)
     #expect(a == b)
+  }
+
+  private func pixels(of view: MarkdownEditorView, _ size: CGSize) -> [UInt8] {
+    bitmap(
+      { ctx in
+        NSGraphicsContext.current = NSGraphicsContext(cgContext: ctx, flipped: true)
+        view.draw(CGRect(origin: .zero, size: size))
+        NSGraphicsContext.current = nil
+      }, size, scale: 2)
+  }
+
+  @Test(arguments: [text, "- [x] done\n- [ ] open\n\n```swift\nlet a = 1\n```\n\n[[Plan]] and {words|note}\n\nEnd", ""])
+  func aRecolouredEditorDrawsLikeOneMadeInThatPalette(_ source: String) {
+    _ = testFonts
+    let light = testTheme
+    let dark = MarkdownTheme(typography: light.typography, palette: MarkdownTheme.sample(dark: true).palette)
+    #expect(light.palette != dark.palette)
+    func editor(_ theme: MarkdownTheme) -> MarkdownEditorView {
+      let view = MarkdownEditorView(
+        layout: BlockLayout(
+          MarkdownDocument(source), width: 320, theme: theme, layout: nil, resources: TestResources()))
+      view.placeholder = "Write something"
+      return view
+    }
+    let size = CGSize(width: 320, height: 400)
+    let recoloured = editor(light)
+    let made = editor(dark)
+    #expect(pixels(of: recoloured, size) != pixels(of: made, size))
+    let pieces = recoloured.core.layout.pieces.map(ObjectIdentifier.init)
+    recoloured.recolour(dark.palette)
+    #expect(recoloured.core.layout.pieces.map(ObjectIdentifier.init) == pieces)
+    #expect(pixels(of: recoloured, size) == pixels(of: made, size))
+  }
+
+  @Test func recolouringLeavesTheScrollViewWhereItIs() {
+    let note = ScrolledNote(String(repeating: "text\n\n", count: 100), scrolledBy: 900)
+    let editor = note.view
+    editor.core.select(MDSelection(MarkdownEditing.end(of: editor.core.document)))
+    #expect(editor.core.caretRect!.minY > note.shown.maxY)
+    let shown = note.shown
+    var palette = editor.core.layout.palette
+    palette.colors.ink = palette.colors.ink3
+    editor.recolour(palette)
+    #expect(editor.core.layout.palette == palette)
+    #expect(note.shown == shown)
+  }
+
+  @Test func recolouringInSourceModeColoursTheNoteToo() {
+    _ = testFonts
+    let light = testTheme
+    let dark = MarkdownTheme(typography: light.typography, palette: MarkdownTheme.sample(dark: true).palette)
+    func editor(_ theme: MarkdownTheme) -> MarkdownEditorView {
+      MarkdownEditorView(
+        layout: BlockLayout(
+          MarkdownDocument(Self.text), width: 320, theme: theme, layout: nil, resources: TestResources()))
+    }
+    let size = CGSize(width: 320, height: 400)
+    let recoloured = editor(light)
+    let made = editor(dark)
+    recoloured.toggleSourceMode()
+    made.toggleSourceMode()
+    recoloured.recolour(dark.palette)
+    #expect(pixels(of: recoloured, size) == pixels(of: made, size))
+    recoloured.toggleSourceMode()
+    made.toggleSourceMode()
+    #expect(pixels(of: recoloured, size) == pixels(of: made, size))
   }
 
   /// A key redraws only the rows of the block it changed (with the caret's old and new place), and what that redraw

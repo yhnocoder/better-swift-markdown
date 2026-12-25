@@ -31,7 +31,7 @@ import Testing
     #expect(captioned.size.height > plain.size.height + 10)
     let missing = layout("![gone](none.png)")
     #expect(missing.images.isEmpty)
-    let labels = missing.items.compactMap { item -> String? in
+    let labels = missing.laid.items.compactMap { item -> String? in
       if case .figure(let f, _) = item, let b = f.broken {
         return b.lines.map { CTLineGetGlyphCount($0.line) > 0 ? "line" : "" }.joined()
       }
@@ -45,7 +45,7 @@ import Testing
     let plain = layout("调度器把请求分成批次")
     let noted = layout("调度器{把请求|requests}分成批次")
     #expect(noted.size.height - plain.size.height > 20)
-    let boxes = noted.items.compactMap { item -> AnnotBox? in if case .annot(let b, _) = item { b } else { nil } }
+    let boxes = noted.laid.items.compactMap { item -> AnnotBox? in if case .annot(let b, _) = item { b } else { nil } }
     #expect(boxes.count == 1)
   }
 }

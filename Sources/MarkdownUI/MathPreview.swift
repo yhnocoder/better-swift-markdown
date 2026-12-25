@@ -161,7 +161,9 @@ final class MathPreview: NSView {
       if error != nil { ctx.setAlpha(0.4) }
       // centred in the tip (.md-mathpv text-align: center)
       ctx.translateBy(x: (bounds.width - CGFloat(p.width) * size) / 2, y: y)
-      SVGShapes.draw(p.paths, p.texts, ctx, scale: size, ink: theme.colors.ink, theme: theme, textFont: textFont)
+      SVGShapes.draw(
+        p.paths, p.texts, ctx, scale: size, ink: Ink(.ink), InkColors(theme.palette),
+        textFont: textFont ?? theme.fonts.body)
       ctx.restoreGState()
       y += CGFloat(p.height) * size + 4
     }

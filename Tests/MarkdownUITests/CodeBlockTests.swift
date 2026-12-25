@@ -270,7 +270,7 @@ import Testing
     let src = "```python\n\tx = 1\nab\tc\n\(long)\nx = \(String(repeating: "y", count: 100))\n```"
     let l = MarkdownLayout.make(
       MarkdownDocument(src), width: 300, theme: testTheme, layout: MDLayoutInfo(wrap: [0]), resources: TestResources())
-    let texts = l.caretTexts
+    let texts = l.laid.caretTexts
     let shown = texts.map { $0.display.string.string }
     #expect(shown.prefix(2) == ["    x = 1", "ab  c"])
     // not at a word's end: wherever the width is reached
@@ -304,7 +304,7 @@ import Testing
     for (src, want) in cases {
       let doc = MarkdownDocument(src)
       let l = MarkdownLayout.make(doc, width: 300, theme: testTheme, layout: nil, resources: TestResources())
-      let texts = l.caretTexts.filter { !$0.display.toSource.isEmpty }.suffix(want.count)
+      let texts = l.laid.caretTexts.filter { !$0.display.toSource.isEmpty }.suffix(want.count)
       #expect(texts.map { $0.display.string.string } == want, "\(src.debugDescription)")
       let ns = src as NSString
       for t in texts {
@@ -343,7 +343,7 @@ import Testing
     e.select(MDSelection(hit.offset))
     e.insert("z")
     #expect(e.source == ns.replacingCharacters(in: NSRange(location: y + 3, length: 0), with: "z"))
-    let texts = e.layout.pieces.flatMap { $0.layout.caretTexts }.map { $0.display.string.string }
+    let texts = e.layout.pieces.flatMap { $0.laid.caretTexts }.map { $0.display.string.string }
     #expect(texts.contains("z y") && texts.contains("x"), "\(texts)")
   }
 }

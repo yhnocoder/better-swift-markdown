@@ -77,20 +77,21 @@ public final class MarkdownEditorView: NSView {
   public var placeholder: String? {
     didSet { if placeholder != oldValue { needsDisplay = true } }
   }
-  private var placeholderLaid: (key: String, width: CGFloat, theme: MarkdownTheme, layout: MarkdownLayout)?
+  private var placeholderLaid: (key: String, width: CGFloat, typography: MarkdownTypography, layout: MarkdownLayout)?
 
   private func drawPlaceholder(_ ctx: CGContext, scale: CGFloat, clip: CGRect) {
     guard let p = placeholder, core.source.isEmpty, core.marked == nil else { return }
     let l = core.layout
-    var theme = l.theme
-    theme.colors.ink = theme.colors.ink3
-    if placeholderLaid?.key != p || placeholderLaid?.width != l.width || placeholderLaid?.theme != theme {
+    var palette = l.palette
+    palette.colors.ink = palette.colors.ink3
+    let typography = l.theme.typography
+    if placeholderLaid?.key != p || placeholderLaid?.width != l.width || placeholderLaid?.typography != typography {
       // laid out as a paragraph of its words (a host's placeholder is plain words)
       let doc = MarkdownDocument(p)
-      let laid = MarkdownLayout.make(doc, width: l.width, theme: theme, layout: nil, resources: l.resources)
-      placeholderLaid = (p, l.width, theme, laid)
+      let laid = MarkdownLayout.make(doc, width: l.width, theme: l.theme, layout: nil, resources: l.resources)
+      placeholderLaid = (p, l.width, typography, laid)
     }
-    placeholderLaid?.layout.draw(in: ctx, scale: scale, clip: clip) { _ in nil }
+    placeholderLaid?.layout.draw(in: ctx, scale: scale, clip: clip, palette: palette) { _ in nil }
   }
 
   /// device-independent scale of the drawing (the canvas's zoom)
@@ -346,6 +347,9 @@ public final class MarkdownEditorView: NSView {
         self?.changed()
       }
     }
+    c.onRecolour = { [weak self] in
+      MainActor.assumeIsolated { self?.restyleChrome() }
+    }
     c.onChange = { [weak self] source in
       MainActor.assumeIsolated {
         guard let self else { return }
@@ -355,6 +359,11 @@ public final class MarkdownEditorView: NSView {
         self.delegate?.editor(self, didChange: source)
       }
     }
+  }
+
+  public func recolour(_ palette: MarkdownPalette) {
+    sourceMode?.note.recolour(palette)
+    core.recolour(palette)
   }
 
   // MARK: source mode

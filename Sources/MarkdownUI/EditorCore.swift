@@ -104,6 +104,14 @@ public final class EditorCore {
     onRelayout?()
   }
 
+  public func recolour(_ palette: MarkdownPalette) {
+    guard palette != layout.palette else { return }
+    layout.palette = palette
+    onRecolour?()
+  }
+
+  public var onRecolour: (() -> Void)?
+
   /// the host laid the Note out again (a new look or appearance): what floats over it takes the new theme
   public var onRelayout: (() -> Void)?
 

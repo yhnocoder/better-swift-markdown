@@ -73,18 +73,9 @@ public struct MarkdownTheme: Sendable, Hashable {
   public struct CodeColors: Sendable, Hashable {
     public var plain: MDColor
     public var kinds: [MarkdownTokenKind: MDColor]
-    /// comments in the code font's italic
-    public var italicComments: Bool
-    /// keywords and operators at this weight (--kw-w); nil: the code's own
-    public var keywordWeight: Double?
-    public init(
-      plain: MDColor, kinds: [MarkdownTokenKind: MDColor] = [:], italicComments: Bool = false,
-      keywordWeight: Double? = nil
-    ) {
+    public init(plain: MDColor, kinds: [MarkdownTokenKind: MDColor] = [:]) {
       self.plain = plain
       self.kinds = kinds
-      self.italicComments = italicComments
-      self.keywordWeight = keywordWeight
     }
   }
 
@@ -263,25 +254,89 @@ public struct MarkdownTheme: Sendable, Hashable {
     public init() {}
   }
 
-  public var colors: Colors
-  public var code: CodeColors
-  public var marks: MarkColors
-  public var diagrams: DiagramColors?
-  public var fonts: Fonts
-  public var metrics: Metrics
-  public var chrome: Chrome?
-  public var controls = Controls()
+  public var typography: MarkdownTypography
+  public var palette: MarkdownPalette
+
+  public init(typography: MarkdownTypography, palette: MarkdownPalette) {
+    self.typography = typography
+    self.palette = palette
+  }
 
   public init(
     colors: Colors, code: CodeColors, marks: MarkColors, diagrams: DiagramColors? = nil, fonts: Fonts,
     metrics: Metrics = Metrics(), chrome: Chrome? = nil
   ) {
+    typography = MarkdownTypography(fonts: fonts, metrics: metrics)
+    palette = MarkdownPalette(colors: colors, code: code, marks: marks, diagrams: diagrams, chrome: chrome)
+  }
+
+  public var fonts: Fonts {
+    get { typography.fonts }
+    set { typography.fonts = newValue }
+  }
+  public var metrics: Metrics {
+    get { typography.metrics }
+    set { typography.metrics = newValue }
+  }
+  public var colors: Colors {
+    get { palette.colors }
+    set { palette.colors = newValue }
+  }
+  public var code: CodeColors {
+    get { palette.code }
+    set { palette.code = newValue }
+  }
+  public var marks: MarkColors {
+    get { palette.marks }
+    set { palette.marks = newValue }
+  }
+  public var diagrams: DiagramColors? {
+    get { palette.diagrams }
+    set { palette.diagrams = newValue }
+  }
+  public var chrome: Chrome? {
+    get { palette.chrome }
+    set { palette.chrome = newValue }
+  }
+  public var controls: Controls {
+    get { palette.controls }
+    set { palette.controls = newValue }
+  }
+}
+
+public struct MarkdownTypography: Sendable, Hashable {
+  public var fonts: MarkdownTheme.Fonts
+  public var metrics: MarkdownTheme.Metrics
+  public var italicComments: Bool
+  public var keywordWeight: Double?
+
+  public init(
+    fonts: MarkdownTheme.Fonts, metrics: MarkdownTheme.Metrics = MarkdownTheme.Metrics(), italicComments: Bool = false,
+    keywordWeight: Double? = nil
+  ) {
+    self.fonts = fonts
+    self.metrics = metrics
+    self.italicComments = italicComments
+    self.keywordWeight = keywordWeight
+  }
+}
+
+public struct MarkdownPalette: Sendable, Hashable {
+  public var colors: MarkdownTheme.Colors
+  public var code: MarkdownTheme.CodeColors
+  public var marks: MarkdownTheme.MarkColors
+  public var diagrams: MarkdownTheme.DiagramColors?
+  public var chrome: MarkdownTheme.Chrome?
+  public var controls = MarkdownTheme.Controls()
+
+  public init(
+    colors: MarkdownTheme.Colors, code: MarkdownTheme.CodeColors, marks: MarkdownTheme.MarkColors,
+    diagrams: MarkdownTheme.DiagramColors? = nil, chrome: MarkdownTheme.Chrome? = nil
+  ) {
     self.colors = colors
     self.code = code
     self.marks = marks
     self.diagrams = diagrams
-    self.fonts = fonts
-    self.metrics = metrics
     self.chrome = chrome
   }
 }

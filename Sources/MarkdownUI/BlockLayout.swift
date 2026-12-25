@@ -13,40 +13,31 @@ import MarkdownCore
 /// task item it is (the Note's layout info is by position) and the how-manyth use of an image file it shows. A kept piece
 /// is laid out again when a counter it uses starts at another value than before.
 public final class BlockLayout: @unchecked Sendable {
-  /// Where in document order a block starts: how many tables, code blocks and task items came before it, and how often
-  /// each image file was shown
-  struct Counters: Equatable {
-    var tables = 0
-    var codes = 0
-    var tasks = 0
-    var images: [String: Int] = [:]
-  }
-
   /// One top-level block laid out alone, at the top left
   final class Piece {
     /// the block as laid out (its ranges as they were then; `shift` moves them to the document's)
     let block: MDBlock
-    let layout: MarkdownLayout
+    let laid: LaidItems
     let height: CGFloat
     /// the counters it started from, and what it added to them
-    let start: Counters
-    let added: Counters
+    let start: BlockCounters
+    let added: BlockCounters
     /// the constructs the caret opened when it was laid out (MarkdownEditing.openings), in its own ranges
     let opened: [Range<Int>]
     init(
-      block: MDBlock, layout: MarkdownLayout, height: CGFloat, start: Counters, added: Counters,
+      block: MDBlock, laid: LaidItems, height: CGFloat, start: BlockCounters, added: BlockCounters,
       opened: [Range<Int>] = []
     ) {
       self.opened = opened
       self.block = block
-      self.layout = layout
+      self.laid = laid
       self.height = height
       self.start = start
       self.added = added
     }
 
     /// whether laying it out from `counters` would give what it gave from its own start
-    func holds(from counters: Counters) -> Bool {
+    func holds(from counters: BlockCounters) -> Bool {
       if added.tables > 0 && counters.tables != start.tables { return false }
       if added.codes > 0 && counters.codes != start.codes { return false }
       if added.tasks > 0 && counters.tasks != start.tasks { return false }
@@ -69,7 +60,11 @@ public final class BlockLayout: @unchecked Sendable {
 
   public private(set) var document: MarkdownDocument
   public let width: CGFloat
-  let theme: MarkdownTheme
+  private(set) var theme: MarkdownTheme
+  public var palette: MarkdownPalette {
+    get { theme.palette }
+    set { theme.palette = newValue }
+  }
   public private(set) var info: MDLayoutInfo?
   let resources: MarkdownResources
   private(set) var pieces: [Piece] = []
@@ -105,7 +100,7 @@ public final class BlockLayout: @unchecked Sendable {
     self.theme = theme
     self.info = layout
     self.resources = resources
-    var counters = Counters()
+    var counters = BlockCounters()
     pieces = document.blocks.map { b in
       let p = lay(b, from: counters, document: document)
       counters = Self.adding(counters, p.added)
@@ -226,7 +221,7 @@ public final class BlockLayout: @unchecked Sendable {
       tail += 1
     }
     let tMatch = Self.cpu()
-    var counters = Counters()
+    var counters = BlockCounters()
     for p in pieces[..<head] { counters = Self.adding(counters, p.added) }
     var laidOut = 0
     var made: [Piece] = []
@@ -271,6 +266,7 @@ public final class BlockLayout: @unchecked Sendable {
   public func draw(in ctx: CGContext, scale: CGFloat, clip: CGRect, image: (MarkdownImageSlot) -> CGImage?) {
     // a sliding block may be drawn up to its offset away from its place
     let reach = drawOffsets.values.reduce(0) { max($0, abs($1)) }
+    let inks = InkColors(palette)
     var i = firstPiece(atOrBelow: clip.minY - reach)
     while i < pieces.count, tops[i] <= clip.maxY + reach {
       let y = tops[i] + (drawOffsets[i] ?? 0)
@@ -288,26 +284,23 @@ public final class BlockLayout: @unchecked Sendable {
       ctx.translateBy(x: -s, y: y)
       let local = clip.offsetBy(dx: s, dy: -y)
       let slot = { (m: MarkdownImageSlot) in image(m.moved(by: y)) }
-      let p = pieces[i].layout
+      let p = pieces[i].laid
+      let painter = LayoutPainter(typography: theme.typography, inks: inks, mathTextFont: p.mathTextFont)
       let scrolled = codeScrollX.isEmpty ? [] : scrolledCodes(p.items, shift: shifts[i])
       if scrolled.isEmpty {
-        p.draw(in: ctx, scale: scale, clip: local, image: slot)
+        painter.paint(p.items, in: ctx, clip: local, image: slot)
       } else {
         // the panels where they are, then each scrolled block's lines shifted inside its panel
-        let still = MarkdownLayout(
-          size: p.size, blockFrames: p.blockFrames, images: p.images,
-          items: p.items.map { it in
-            if case .clip(let r, _) = it, scrolled.contains(where: { $0.box == r }) { return .clip(r, []) }
-            return it
-          }, theme: p.theme, mathTextFont: p.mathTextFont)
-        still.draw(in: ctx, scale: scale, clip: local, image: slot)
+        let still = p.items.map { it in
+          if case .clip(let r, _) = it, scrolled.contains(where: { $0.box == r }) { return Item.clip(r, []) }
+          return it
+        }
+        painter.paint(still, in: ctx, clip: local, image: slot)
         for c in scrolled where c.box.intersects(local) {
-          let lines = MarkdownLayout(
-            size: p.size, blockFrames: [], images: [], items: c.lines, theme: p.theme, mathTextFont: p.mathTextFont)
           ctx.saveGState()
           ctx.clip(to: c.box)
           ctx.translateBy(x: -c.x, y: 0)
-          lines.draw(in: ctx, scale: scale, clip: local.intersection(c.box).offsetBy(dx: c.x, dy: 0), image: slot)
+          painter.paint(c.lines, in: ctx, clip: local.intersection(c.box).offsetBy(dx: c.x, dy: 0), image: slot)
           ctx.restoreGState()
         }
       }
@@ -335,51 +328,45 @@ public final class BlockLayout: @unchecked Sendable {
     func find(_ items: [Item]) -> CGRect? {
       for it in items {
         switch it {
-        case .fill(let r, _, let c) where c == color && r.contains(local): return r
+        case .fill(let r, _, let c) where palette.color(c) == color && r.contains(local): return r
         case .clip(_, let inner): if let r = find(inner) { return r }
         default: continue
         }
       }
       return nil
     }
-    return find(pieces[i].layout.items).map { $0.offsetBy(dx: -(scrollX[i] ?? 0), dy: tops[i]) }
+    return find(pieces[i].laid.items).map { $0.offsetBy(dx: -(scrollX[i] ?? 0), dy: tops[i]) }
   }
 
   /// The images to draw, where they are in the whole Note
   public var images: [MarkdownImageSlot] {
-    zip(pieces, tops).flatMap { p, y in p.layout.images.map { $0.moved(by: y) } }
+    zip(pieces, tops).flatMap { p, y in p.laid.images.map { $0.moved(by: y) } }
   }
 
   // MARK: laying out
 
-  private func lay(_ b: MDBlock, from counters: Counters, document: MarkdownDocument) -> Piece {
-    var lb = LayoutBuilder(theme: theme, resources: resources, info: info, width: width)
-    lb.memo = memo
-    lb.setSource(document.source)
+  private func lay(_ b: MDBlock, from counters: BlockCounters, document: MarkdownDocument) -> Piece {
     // the caret opens constructs only in its own block
     var opened: [Range<Int>] = []
     if let h = head, h >= b.range.lowerBound, h <= b.range.upperBound {
       opened = MarkdownEditing.openings(at: h, in: document)
-      if !opened.isEmpty { lb.head = h }
     }
-    lb.tableIndex = counters.tables
-    lb.codeIndex = counters.codes
-    lb.taskIndex = counters.tasks
-    lb.imageCounts = counters.images
-    let frames = lb.top([b])
-    let layout = MarkdownLayout(
-      size: CGSize(width: width, height: MarkdownLayout.roundedUp(lb.bottom)), blockFrames: frames, images: lb.images,
-      items: lb.items, theme: theme, mathTextFont: (resources.math as? JSEngines)?.textFont)
-    var added = Counters(
-      tables: lb.tableIndex - counters.tables, codes: lb.codeIndex - counters.codes,
-      tasks: lb.taskIndex - counters.tasks)
-    for (src, n) in lb.imageCounts where n != counters.images[src, default: 0] {
+    var preparer = BlockPreparer(
+      typography: theme.typography, resources: resources, info: info, source: document.source,
+      head: opened.isEmpty ? nil : head, memo: memo, counters: counters)
+    let placed = PlacedRows(BlockRows(preparer.top(b), width: width), at: 0)
+    let laid = LaidItems(
+      items: placed.items, images: placed.images, mathTextFont: (resources.math as? JSEngines)?.textFont)
+    let end = preparer.counters
+    var added = BlockCounters(
+      tables: end.tables - counters.tables, codes: end.codes - counters.codes, tasks: end.tasks - counters.tasks)
+    for (src, n) in end.images where n != counters.images[src, default: 0] {
       added.images[src] = n - counters.images[src, default: 0]
     }
-    return Piece(block: b, layout: layout, height: lb.bottom, start: counters, added: added, opened: opened)
+    return Piece(block: b, laid: laid, height: placed.bottom, start: counters, added: added, opened: opened)
   }
 
-  private static func adding(_ c: Counters, _ d: Counters) -> Counters {
+  private static func adding(_ c: BlockCounters, _ d: BlockCounters) -> BlockCounters {
     var r = c
     r.tables += d.tables
     r.codes += d.codes
@@ -388,9 +375,8 @@ public final class BlockLayout: @unchecked Sendable {
     return r
   }
 
-  /// Every piece's top: the gaps between neighbours as `LayoutBuilder.stack` puts them
   func restack() {
-    let gaps = LayoutBuilder(theme: theme, resources: resources, info: info, width: width)
+    let gaps = BlockGaps(theme.typography, resources)
     var y: CGFloat = 0
     tops = []
     tops.reserveCapacity(pieces.count)
