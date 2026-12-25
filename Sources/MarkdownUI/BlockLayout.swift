@@ -266,6 +266,7 @@ public final class BlockLayout: @unchecked Sendable {
   public func draw(in ctx: CGContext, scale: CGFloat, clip: CGRect, image: (MarkdownImageSlot) -> CGImage?) {
     // a sliding block may be drawn up to its offset away from its place
     let reach = drawOffsets.values.reduce(0) { max($0, abs($1)) }
+    let inks = InkColors(palette)
     var i = firstPiece(atOrBelow: clip.minY - reach)
     while i < pieces.count, tops[i] <= clip.maxY + reach {
       let y = tops[i] + (drawOffsets[i] ?? 0)
@@ -284,7 +285,7 @@ public final class BlockLayout: @unchecked Sendable {
       let local = clip.offsetBy(dx: s, dy: -y)
       let slot = { (m: MarkdownImageSlot) in image(m.moved(by: y)) }
       let p = pieces[i].layout
-      let painter = LayoutPainter(typography: theme.typography, palette: palette, mathTextFont: p.mathTextFont)
+      let painter = LayoutPainter(typography: theme.typography, inks: inks, mathTextFont: p.mathTextFont)
       let scrolled = codeScrollX.isEmpty ? [] : scrolledCodes(p.items, shift: shifts[i])
       if scrolled.isEmpty {
         painter.paint(p.items, in: ctx, clip: local, image: slot)

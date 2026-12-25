@@ -24,8 +24,6 @@ struct Ink: Hashable, Sendable {
 extension MarkdownPalette {
   func color(_ ink: Ink) -> MDColor { color(ink.role).alpha(ink.alpha) }
 
-  func cg(_ ink: Ink) -> CGColor { color(ink).cg }
-
   private func color(_ role: InkRole) -> MDColor {
     switch role {
     case .ink: colors.ink
@@ -46,5 +44,19 @@ extension MarkdownPalette {
     case .seal(let name): marks.seals[name] ?? colors.accent
     case .fixed(let c): c
     }
+  }
+}
+
+final class InkColors {
+  let palette: MarkdownPalette
+  private var resolved: [Ink: CGColor] = [:]
+
+  init(_ palette: MarkdownPalette) { self.palette = palette }
+
+  func cg(_ ink: Ink) -> CGColor {
+    if let color = resolved[ink] { return color }
+    let color = palette.color(ink).cg
+    resolved[ink] = color
+    return color
   }
 }
