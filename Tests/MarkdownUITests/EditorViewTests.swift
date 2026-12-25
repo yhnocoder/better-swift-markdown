@@ -20,7 +20,7 @@ import Testing
     #expect(TestGuard.guardsContextMenus && TestGuard.guardsOpening && TestGuard.guardsPasteboard)
   }
 
-  static let text = """
+  nonisolated static let text = """
     # Title with **bold**
 
     Body with **bold**, *em*, `code` and ==hl==. 中文混排一段，看看折行是不是一样。
