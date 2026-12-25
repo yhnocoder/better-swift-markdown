@@ -393,7 +393,7 @@ struct PlacedRows {
   private struct Open {
     let cover: Cover
     let top: CGFloat
-    let before: [Item]
+    let firstItem: Int
   }
   private var open: [Open] = []
   private var text: (source: TextBlock, at: Int, lines: [TextBlock.Line])?
@@ -451,28 +451,30 @@ struct PlacedRows {
 
   private mutating func begin(_ cover: Cover, at top: CGFloat) {
     endText()
-    open.append(Open(cover: cover, top: top, before: items))
-    items = []
+    open.append(Open(cover: cover, top: top, firstItem: items.count))
     if case .listMarker(let marker) = cover.kind { items.append(marker.moved(by: top)) }
+  }
+
+  private mutating func removeItems(from first: Int) -> [Item] {
+    let removed = Array(items[first...])
+    items.removeSubrange(first...)
+    return removed
   }
 
   private mutating func end(_ o: Open, at bottom: CGFloat) {
     endText()
     open.removeLast()
-    let inner = items
     let top = o.top
-    items = o.before
     switch o.cover.kind {
     case .listMarker:
-      items += inner
+      break
     case .quote(let x, let width):
-      items += inner
       items.append(.fill(CGRect(x: x, y: top, width: width, height: bottom - top), radius: 0, Ink(.hair)))
     case .frame(let x, let width, let radius):
-      items += inner
       items.append(
         .stroke(CGRect(x: x, y: top, width: width, height: bottom - top), radius: radius, Ink(.hair), width: 1))
     case .panel(let x, let width, let radius, let padding, let scrollerBodyStart):
+      let inner = removeItems(from: o.firstItem)
       let box = CGRect(x: x, y: top, width: width, height: bottom - top)
       if let start = scrollerBodyStart {
         var scrolledRight = x
@@ -483,6 +485,7 @@ struct PlacedRows {
       items.append(.fill(box, radius: radius, Ink(.codeBlock)))
       items.append(.clip(box, inner))
     case .table(let x, let width, let columnLines, let radius, let drawableWidth):
+      let inner = removeItems(from: o.firstItem)
       let frame = CGRect(x: x, y: top, width: width, height: bottom - top)
       let line = Cover.tableLine
       let lines = columnLines.map {
