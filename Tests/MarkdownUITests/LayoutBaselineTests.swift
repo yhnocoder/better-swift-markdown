@@ -56,7 +56,8 @@ import UniformTypeIdentifiers
   }
 
   func pixels(_ name: String, _ size: CGSize, _ draw: (CGContext) -> Void) throws {
-    guard let folder = Self.pictures else { return }
+    // a share of no width (natural) is a picture of gigabytes: held by its text baseline alone
+    guard let folder = Self.pictures, size.width * size.height < 4_000_000 else { return }
     let ctx = Self.context(size, scale: 2)
     draw(ctx)
     let file = folder.appending(path: name.replacingOccurrences(of: " ", with: "_") + ".png")

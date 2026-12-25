@@ -44,6 +44,8 @@ enum Attr {
   static let strike = NSAttributedString.Key("md.strike")
   static let highlight = NSAttributedString.Key("md.highlight")
   static let atom = NSAttributedString.Key("md.atom")
+  /// an atom sized only once the width is known (PendingAtom), in the place `atom` takes then
+  static let pending = NSAttributedString.Key("md.pending")
   static let link = NSAttributedString.Key("md.link")
   static let underline = NSAttributedString.Key("md.underline")
   static let ref = NSAttributedString.Key("md.ref")
@@ -76,6 +78,74 @@ final class AtomBox: @unchecked Sendable {
   }
 }
 
+/// An atom whose size depends on the width it is laid out in: what is known of it before. Its place in the text is one
+/// character all along, so nothing else in the text moves when it is made
+final class PendingAtom: @unchecked Sendable {
+  enum Content {
+    case image(PendingImage)
+    /// annotated words with an image among them
+    case annot(PendingAnnot)
+  }
+  let content: Content
+  init(_ content: Content) { self.content = content }
+
+  func atom(in width: CGFloat) -> AtomBox {
+    switch content {
+    case .image(let i): i.atom(in: width)
+    case .annot(let a): a.atom(in: width)
+    }
+  }
+}
+
+struct PendingImage {
+  let image: MDImage
+  let nth: Int
+  let natural: CGSize
+  let caption: DisplayText?
+  let captionStrut: CTFont
+  let captionLineHeight: CGFloat
+  let captionGap: (CGFloat, CGFloat)
+  let margin: CGFloat
+  /// half an x-height of the text around it: vertical-align: middle
+  let middle: CGFloat
+
+  func atom(in width: CGFloat) -> AtomBox {
+    // a CSS px is a point: the image at its own size, at most the body's width; {width=N%} a share of the body
+    let w = min(image.width.map { CGFloat($0) * width } ?? natural.width, width)
+    // not rounded: the page keeps a fraction of a pixel (layout units of 1/64)
+    let size = CGSize(width: w, height: w * natural.height / natural.width)
+    guard let caption else {
+      return atom(FigureBox(image: size, caption: nil, captionX: 0, captionGap: (0, 0)))
+    }
+    // the caption is as wide as the image (the body when the image is narrowed)
+    let room = image.width == nil ? w : width
+    let text = BoxText(
+      caption.laid(in: room).string, width: room, lineHeight: captionLineHeight, strut: captionStrut, center: true)
+    return atom(FigureBox(image: size, caption: text, captionX: (w - room) / 2, captionGap: captionGap))
+  }
+
+  private func atom(_ figure: FigureBox) -> AtomBox {
+    InlineBuilder.imageAtom(image, nth: nth, figure, broken: false, margin: margin, middle: middle)
+  }
+}
+
+struct PendingAnnot {
+  let words: DisplayText
+  let strut: CTFont
+  let lineHeight: CGFloat
+  let note: BoxText
+  let color: Ink
+  let below: Bool
+  let fontSize: CGFloat
+
+  func atom(in width: CGFloat) -> AtomBox {
+    let text = BoxText(
+      words.laid(in: width).string, width: nil, lineHeight: lineHeight, strut: strut, center: false)
+    let box = AnnotBox(text: text, note: note, color: color, below: below, fontSize: fontSize)
+    return AtomBox(.annot(box), width: box.width, ascent: box.baseline, descent: box.height - box.baseline)
+  }
+}
+
 /// An inline text made ready for CoreText: the display string (markers left out, atoms one character each) and, for each
 /// of its UTF-16 units, the source offset it shows
 struct DisplayText {
@@ -89,6 +159,26 @@ struct DisplayText {
   /// links in display ranges, for hits
   var links: [(NSRange, String)] = []
   var refs: [(NSRange, String, String?)] = []
+  /// whether some atom waits for the width (PendingAtom)
+  var pending = false
+
+  /// The text with the atoms that waited for the width made for `width`: a copy, this one stays as it was made ready
+  func laid(in width: CGFloat) -> DisplayText {
+    guard pending else { return self }
+    var out = self
+    let s = NSMutableAttributedString(attributedString: string)
+    string.enumerateAttribute(Attr.pending, in: NSRange(location: 0, length: string.length)) { value, range, _ in
+      guard let p = value as? PendingAtom else { return }
+      let atom = p.atom(in: width)
+      s.removeAttribute(Attr.pending, range: range)
+      s.addAttributes(
+        [NSAttributedString.Key(kCTRunDelegateAttributeName as String): InlineBuilder.delegate(atom), Attr.atom: atom],
+        range: range)
+    }
+    out.string = s
+    out.pending = false
+    return out
+  }
 }
 
 /// Builds display text for one inline text: every marker hidden (the static picture is the editor with the caret
@@ -100,18 +190,15 @@ struct InlineBuilder {
   var head: Int?
   /// how many images of each address came before, for MarkdownImageSlot.nth
   var imageCounts: [String: Int]
-  /// the width images are sized against (the body's)
-  let bodyWidth: CGFloat
   var out = DisplayText()
   private var boxCount = 0
   /// while an atom is written: where its source ends, for each unit it puts out
   private var atomEnd: Int?
 
-  init(typography: MarkdownTypography, resources: MarkdownResources, imageCounts: [String: Int], bodyWidth: CGFloat) {
+  init(typography: MarkdownTypography, resources: MarkdownResources, imageCounts: [String: Int] = [:]) {
     self.typography = typography
     self.resources = resources
     self.imageCounts = imageCounts
-    self.bodyWidth = bodyWidth
   }
 
   mutating func build(_ text: MDText, _ inlines: [MDInline], _ style: InlineStyle) -> DisplayText {
@@ -556,69 +643,69 @@ struct InlineBuilder {
     let m = typography.metrics
     let natural = img.broken ? nil : resources.imageSize(img.src)
     let loading = natural == nil && !img.broken && resources.imageLoading(img.src)
-    let figure: FigureBox
-    if loading {
-      figure = FigureBox(image: .zero, caption: nil, captionX: 0, captionGap: (0, 0))
-    } else if let n = natural, n.width > 0, n.height > 0 {
-      // a CSS px is a point: the image at its own size, at most the body's width; {width=N%} a share of the body
-      let w = min(img.width.map { CGFloat($0) * bodyWidth } ?? n.width, bodyWidth)
-      // not rounded: the page keeps a fraction of a pixel (layout units of 1/64)
-      let size = CGSize(width: w, height: w * n.height / n.width)
-      let cap = img.caption.trimmingCharacters(in: .whitespacesAndNewlines)
-      if cap.isEmpty {
-        figure = FigureBox(image: size, caption: nil, captionX: 0, captionGap: (0, 0))
-      } else {
-        // the caption is inline Markdown at 0.76em in the second ink, centred, as wide as the image (the body when the
-        // image is narrowed)
-        var cs = style
-        cs.size = style.size * CGFloat(m.captionSize)
-        cs.color = Ink(.ink2)
-        cs.weight = 400
-        let capWidth = img.width == nil ? w : bodyWidth
-        var sub = InlineBuilder(typography: typography, resources: resources, imageCounts: [:], bodyWidth: capWidth)
-        let doc = MarkdownDocument(cap)
-        let d: DisplayText
-        if let b = doc.blocks.first, let t = b.inlineText {
-          d = sub.build(t, b.inlines, cs)
-        } else {
-          d = sub.build(MDText(string: cap, offsets: Array(repeating: 0, count: cap.utf16.count + 1)), [], cs)
-        }
-        let strut = FontBook.font(cs.families, size: cs.size, weight: cs.weight)
-        let text = BoxText(
-          d.string, width: capWidth, lineHeight: cs.size * CGFloat(m.captionLineHeight), strut: strut, center: true)
-        figure = FigureBox(
-          image: size, caption: text, captionX: (w - capWidth) / 2,
-          captionGap: (CGFloat(m.captionMargin[0]), CGFloat(m.captionMargin[1])))
-      }
-    } else {
-      // an image there is nothing to show for: a quiet line naming it, the alt text or else the address
-      var ls = style
-      ls.families = typography.fonts.body
-      ls.size = 11.5
-      ls.weight = 400
-      ls.color = Ink(.ink3)
-      // image.ts missingImage: "Image failed to load · " and the alt text, or else the address
-      let name = "Image failed to load · " + (img.alt.isEmpty ? img.src : img.alt)
-      let label = NSAttributedString(string: name, attributes: attributes(ls))
-      let strut = FontBook.font(ls.families, size: 11.5)
-      figure = FigureBox(
-        brokenLabel: BoxText(
-          label, width: nil, lineHeight: 11.5 * 1.5, strut: strut, center: false))
-    }
     // inline-block, vertical-align: middle, 4px margins (a broken one's too: the editor draws it in .md-img as an image):
     // centred on the baseline plus half an x-height
     let margin = CGFloat(m.imageMargin)
-    let font = FontBook.font(style.families, size: style.size, weight: style.weight)
-    let mid = CTFontGetXHeight(font) / 2
-    let half = figure.height / 2 + margin
-    let a = AtomBox(
-      .image(
-        src: img.src, nth: nth, figure: figure, broken: natural == nil && !loading, frame: img.frame, loops: img.loops),
-      width: figure.width, ascent: half + mid, descent: max(0, half - mid))
+    let middle = CTFontGetXHeight(FontBook.font(style.families, size: style.size, weight: style.weight)) / 2
     var attrs = attributes(style)
-    attrs[NSAttributedString.Key(kCTRunDelegateAttributeName as String)] = Self.delegate(a)
-    attrs[Attr.atom] = a
+    if let n = natural, n.width > 0, n.height > 0 {
+      // its caption is inline Markdown at 0.76em in the second ink, centred
+      let cap = img.caption.trimmingCharacters(in: .whitespacesAndNewlines)
+      var cs = style
+      cs.size = style.size * CGFloat(m.captionSize)
+      cs.color = Ink(.ink2)
+      cs.weight = 400
+      var caption: DisplayText?
+      if !cap.isEmpty {
+        var sub = InlineBuilder(typography: typography, resources: resources)
+        if let b = MarkdownDocument(cap).blocks.first, let t = b.inlineText {
+          caption = sub.build(t, b.inlines, cs)
+        } else {
+          caption = sub.build(
+            MDText(string: cap, offsets: Array(repeating: 0, count: cap.utf16.count + 1)), [], cs)
+        }
+      }
+      attrs[Attr.pending] = PendingAtom(
+        .image(
+          PendingImage(
+            image: img, nth: nth, natural: n, caption: caption,
+            captionStrut: FontBook.font(cs.families, size: cs.size, weight: cs.weight),
+            captionLineHeight: cs.size * CGFloat(m.captionLineHeight),
+            captionGap: (CGFloat(m.captionMargin[0]), CGFloat(m.captionMargin[1])), margin: margin, middle: middle)))
+      out.pending = true
+    } else {
+      let figure: FigureBox
+      if loading {
+        figure = FigureBox(image: .zero, caption: nil, captionX: 0, captionGap: (0, 0))
+      } else {
+        // an image there is nothing to show for: a quiet line naming it, the alt text or else the address
+        var ls = style
+        ls.families = typography.fonts.body
+        ls.size = 11.5
+        ls.weight = 400
+        ls.color = Ink(.ink3)
+        // image.ts missingImage: "Image failed to load · " and the alt text, or else the address
+        let name = "Image failed to load · " + (img.alt.isEmpty ? img.src : img.alt)
+        let label = NSAttributedString(string: name, attributes: attributes(ls))
+        let strut = FontBook.font(ls.families, size: 11.5)
+        figure = FigureBox(
+          brokenLabel: BoxText(label, width: nil, lineHeight: 11.5 * 1.5, strut: strut, center: false))
+      }
+      let a = Self.imageAtom(
+        img, nth: nth, figure, broken: natural == nil && !loading, margin: margin, middle: middle)
+      attrs[NSAttributedString.Key(kCTRunDelegateAttributeName as String)] = Self.delegate(a)
+      attrs[Attr.atom] = a
+    }
     append("\u{FFFC}", attrs, source: [source])
+  }
+
+  static func imageAtom(
+    _ img: MDImage, nth: Int, _ figure: FigureBox, broken: Bool, margin: CGFloat, middle: CGFloat
+  ) -> AtomBox {
+    let half = figure.height / 2 + margin
+    return AtomBox(
+      .image(src: img.src, nth: nth, figure: figure, broken: broken, frame: img.frame, loops: img.loops),
+      width: figure.width, ascent: half + middle, descent: max(0, half - middle))
   }
 
   /// {text|note}: an inline block, the annotated text on one line under (over) a rail with the note
@@ -629,7 +716,7 @@ struct InlineBuilder {
     // the annotated words are inline Markdown, drawn as the static render draws them (editor/widgets.ts staticInline),
     // with the formatting around the annotation carried in: the annotation is the outermost mark (schema.ts), so a
     // highlight, link or strike around it is drawn on its words, over its tint
-    var sub = InlineBuilder(typography: typography, resources: resources, imageCounts: [:], bodyWidth: bodyWidth)
+    var sub = InlineBuilder(typography: typography, resources: resources)
     let doc = MarkdownDocument(words)
     if doc.blocks.count == 1, let b = doc.blocks.first, b.kind == .paragraph, let t = b.inlineText {
       _ = sub.build(t, b.inlines, style)
@@ -639,8 +726,6 @@ struct InlineBuilder {
     }
     let strut = FontBook.font(style.families, size: style.size, weight: style.weight)
     let lh = CGFloat(typography.metrics.lineHeight) * style.size
-    let text = BoxText(
-      sub.out.string, width: nil, lineHeight: lh, strut: strut, center: false)
     // the note: 1.1em of the hand font, line height 1.15, in the annotation's colour
     var ns = style
     ns.families = typography.fonts.hand.isEmpty ? typography.fonts.body : typography.fonts.hand
@@ -652,16 +737,22 @@ struct InlineBuilder {
     let noteText = BoxText(
       NSAttributedString(string: note, attributes: attributes(ns)), width: nil, lineHeight: ns.size * 1.15,
       strut: noteFont, center: false)
-    let box = AnnotBox(text: text, note: noteText, color: c, below: below, fontSize: style.size)
-    let a = AtomBox(.annot(box), width: box.width, ascent: box.baseline, descent: box.height - box.baseline)
+    let annot = PendingAnnot(
+      words: sub.out, strut: strut, lineHeight: lh, note: noteText, color: c, below: below, fontSize: style.size)
     // its words carry the highlight and lines around it; drawn under the whole box too, they would sit under the tint
     var outer = style
     outer.highlight = nil
     outer.underline = nil
     outer.strike = nil
     var attrs = attributes(outer)
-    attrs[NSAttributedString.Key(kCTRunDelegateAttributeName as String)] = Self.delegate(a)
-    attrs[Attr.atom] = a
+    if sub.out.pending {
+      attrs[Attr.pending] = PendingAtom(.annot(annot))
+      out.pending = true
+    } else {
+      let a = annot.atom(in: 0)
+      attrs[NSAttributedString.Key(kCTRunDelegateAttributeName as String)] = Self.delegate(a)
+      attrs[Attr.atom] = a
+    }
     append("\u{FFFC}", attrs, source: [source])
   }
 

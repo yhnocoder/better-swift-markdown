@@ -13,15 +13,6 @@ import MarkdownCore
 /// task item it is (the Note's layout info is by position) and the how-manyth use of an image file it shows. A kept piece
 /// is laid out again when a counter it uses starts at another value than before.
 public final class BlockLayout: @unchecked Sendable {
-  /// Where in document order a block starts: how many tables, code blocks and task items came before it, and how often
-  /// each image file was shown
-  struct Counters: Equatable {
-    var tables = 0
-    var codes = 0
-    var tasks = 0
-    var images: [String: Int] = [:]
-  }
-
   /// One top-level block laid out alone, at the top left
   final class Piece {
     /// the block as laid out (its ranges as they were then; `shift` moves them to the document's)
@@ -29,12 +20,12 @@ public final class BlockLayout: @unchecked Sendable {
     let layout: MarkdownLayout
     let height: CGFloat
     /// the counters it started from, and what it added to them
-    let start: Counters
-    let added: Counters
+    let start: BlockCounters
+    let added: BlockCounters
     /// the constructs the caret opened when it was laid out (MarkdownEditing.openings), in its own ranges
     let opened: [Range<Int>]
     init(
-      block: MDBlock, layout: MarkdownLayout, height: CGFloat, start: Counters, added: Counters,
+      block: MDBlock, layout: MarkdownLayout, height: CGFloat, start: BlockCounters, added: BlockCounters,
       opened: [Range<Int>] = []
     ) {
       self.opened = opened
@@ -46,7 +37,7 @@ public final class BlockLayout: @unchecked Sendable {
     }
 
     /// whether laying it out from `counters` would give what it gave from its own start
-    func holds(from counters: Counters) -> Bool {
+    func holds(from counters: BlockCounters) -> Bool {
       if added.tables > 0 && counters.tables != start.tables { return false }
       if added.codes > 0 && counters.codes != start.codes { return false }
       if added.tasks > 0 && counters.tasks != start.tasks { return false }
@@ -110,7 +101,7 @@ public final class BlockLayout: @unchecked Sendable {
     self.theme = theme
     self.info = layout
     self.resources = resources
-    var counters = Counters()
+    var counters = BlockCounters()
     pieces = document.blocks.map { b in
       let p = lay(b, from: counters, document: document)
       counters = Self.adding(counters, p.added)
@@ -231,7 +222,7 @@ public final class BlockLayout: @unchecked Sendable {
       tail += 1
     }
     let tMatch = Self.cpu()
-    var counters = Counters()
+    var counters = BlockCounters()
     for p in pieces[..<head] { counters = Self.adding(counters, p.added) }
     var laidOut = 0
     var made: [Piece] = []
@@ -354,34 +345,30 @@ public final class BlockLayout: @unchecked Sendable {
 
   // MARK: laying out
 
-  private func lay(_ b: MDBlock, from counters: Counters, document: MarkdownDocument) -> Piece {
-    var lb = LayoutBuilder(typography: theme.typography, resources: resources, info: info, width: width)
-    lb.memo = memo
-    lb.setSource(document.source)
+  private func lay(_ b: MDBlock, from counters: BlockCounters, document: MarkdownDocument) -> Piece {
     // the caret opens constructs only in its own block
     var opened: [Range<Int>] = []
     if let h = head, h >= b.range.lowerBound, h <= b.range.upperBound {
       opened = MarkdownEditing.openings(at: h, in: document)
-      if !opened.isEmpty { lb.head = h }
     }
-    lb.tableIndex = counters.tables
-    lb.codeIndex = counters.codes
-    lb.taskIndex = counters.tasks
-    lb.imageCounts = counters.images
-    let frames = lb.top([b])
+    var preparer = BlockPreparer(
+      typography: theme.typography, resources: resources, info: info, source: document.source,
+      head: opened.isEmpty ? nil : head, memo: memo, counters: counters)
+    let placed = PlacedRows(BlockRows(preparer.top(b), width: width), at: 0)
+    let size = CGSize(width: width, height: MarkdownLayout.roundedUp(placed.bottom))
     let layout = MarkdownLayout(
-      size: CGSize(width: width, height: MarkdownLayout.roundedUp(lb.bottom)), blockFrames: frames, images: lb.images,
-      items: lb.items, theme: theme, mathTextFont: (resources.math as? JSEngines)?.textFont)
-    var added = Counters(
-      tables: lb.tableIndex - counters.tables, codes: lb.codeIndex - counters.codes,
-      tasks: lb.taskIndex - counters.tasks)
-    for (src, n) in lb.imageCounts where n != counters.images[src, default: 0] {
+      size: size, blockFrames: [CGRect(x: 0, y: 0, width: width, height: placed.bottom)], images: placed.images,
+      items: placed.items, theme: theme, mathTextFont: (resources.math as? JSEngines)?.textFont)
+    let end = preparer.counters
+    var added = BlockCounters(
+      tables: end.tables - counters.tables, codes: end.codes - counters.codes, tasks: end.tasks - counters.tasks)
+    for (src, n) in end.images where n != counters.images[src, default: 0] {
       added.images[src] = n - counters.images[src, default: 0]
     }
-    return Piece(block: b, layout: layout, height: lb.bottom, start: counters, added: added, opened: opened)
+    return Piece(block: b, layout: layout, height: placed.bottom, start: counters, added: added, opened: opened)
   }
 
-  private static func adding(_ c: Counters, _ d: Counters) -> Counters {
+  private static func adding(_ c: BlockCounters, _ d: BlockCounters) -> BlockCounters {
     var r = c
     r.tables += d.tables
     r.codes += d.codes
@@ -390,9 +377,9 @@ public final class BlockLayout: @unchecked Sendable {
     return r
   }
 
-  /// Every piece's top: the gaps between neighbours as `LayoutBuilder.stack` puts them
+  /// Every piece's top: the gaps between neighbours as `MarkdownLayout.make` puts them
   func restack() {
-    let gaps = LayoutBuilder(typography: theme.typography, resources: resources, info: info, width: width)
+    let gaps = BlockGaps(theme.typography, resources)
     var y: CGFloat = 0
     tops = []
     tops.reserveCapacity(pieces.count)
