@@ -6,7 +6,6 @@ extension MarkdownLayout {
   /// Draws into ctx. ctx's user space is the layout's own (points, y growing downwards, the layout's top left at 0,0);
   /// `scale` is how many device pixels a point is there; only what meets `clip` is drawn. `image` gives the decoded
   /// picture for a slot (nil leaves it empty): nothing is decoded or read here. Safe on any thread.
-  /// `palette` draws it in other colours than it was laid out with
   public func draw(
     in ctx: CGContext, scale: CGFloat, clip: CGRect, palette: MarkdownPalette? = nil,
     image: (MarkdownImageSlot) -> CGImage?
@@ -14,55 +13,8 @@ extension MarkdownLayout {
     LayoutPainter(typography: theme.typography, palette: palette ?? theme.palette, mathTextFont: mathTextFont)
       .paint(items, in: ctx, clip: clip, image: image)
   }
-
-  /// Where a point lands: a link, a reference, a task box, an image, or the source offset of the nearest character
-  public func hit(_ point: CGPoint) -> MarkdownHit {
-    var best: (TextBlock, TextBlock.Line)?
-    var bestD = CGFloat.infinity
-    func scan(_ list: [Item]) {
-      for item in list {
-        switch item {
-        case .image(let s) where s.frame.contains(point): bestD = -1
-        case .text(let t):
-          for l in t.lines {
-            let d = point.y < l.top ? l.top - point.y : point.y > l.top + l.height ? point.y - l.top - l.height : 0
-            let dx =
-              point.x < t.frame.minX ? t.frame.minX - point.x : point.x > t.frame.maxX ? point.x - t.frame.maxX : 0
-            if d * 1000 + dx < bestD {
-              bestD = d * 1000 + dx
-              best = (t, l)
-            }
-          }
-        case .clip(_, let inner): scan(inner)
-        default: break
-        }
-      }
-    }
-    for item in items {
-      if case .image(let s) = item, s.frame.contains(point) { return .image(src: s.src, nth: s.nth) }
-    }
-    var task = 0
-    for item in items {
-      if case .checkbox(let r, _, _) = item {
-        if r.insetBy(dx: -3, dy: -3).contains(point) { return .task(nth: task) }
-        task += 1
-      }
-    }
-    scan(items)
-    guard let (t, l) = best else { return .text(offset: 0) }
-    var i = CTLineGetStringIndexForPosition(l.line, CGPoint(x: point.x - l.origin.x, y: 0))
-    if i == kCFNotFound { i = l.range.location }
-    i = min(max(i, l.range.location), l.range.location + l.range.length)
-    if let link = t.display.links.first(where: { NSLocationInRange(i, $0.0) }) { return .link(url: link.1) }
-    if let ref = t.display.refs.first(where: { NSLocationInRange(i, $0.0) }) {
-      return .ref(label: ref.1, target: ref.2)
-    }
-    let map = t.display.toSource
-    return .text(offset: i < map.count ? map[i] : t.display.endSource)
-  }
 }
 
-/// Draws laid out items: the one place where what a colour is for becomes a colour
 struct LayoutPainter {
   let theme: MarkdownTheme
   let mathTextFont: [String]?
@@ -411,9 +363,54 @@ struct LayoutPainter {
   static let brushPath = "M1 5.2C18 3.6 34 4.6 52 4.1S88 3.2 119 4.4L118.6 5.6C96 6.2 72 5.4 54 6.1S20 6.8 1.4 6.4Z"
 }
 
-/// A line of text at `origin` (its baseline's left) in a y-down context, run by run: each in the colour its ink has in
-/// `palette`, a stroke around its glyphs where bold is thickened with one, and a synthetic oblique (FontBook.slant),
-/// which CoreText leaves out of a font's matrix, in the text matrix
+extension MarkdownLayout {
+  /// Where a point lands: a link, a reference, a task box, an image, or the source offset of the nearest character
+  public func hit(_ point: CGPoint) -> MarkdownHit {
+    var best: (TextBlock, TextBlock.Line)?
+    var bestD = CGFloat.infinity
+    func scan(_ list: [Item]) {
+      for item in list {
+        switch item {
+        case .image(let s) where s.frame.contains(point): bestD = -1
+        case .text(let t):
+          for l in t.lines {
+            let d = point.y < l.top ? l.top - point.y : point.y > l.top + l.height ? point.y - l.top - l.height : 0
+            let dx =
+              point.x < t.frame.minX ? t.frame.minX - point.x : point.x > t.frame.maxX ? point.x - t.frame.maxX : 0
+            if d * 1000 + dx < bestD {
+              bestD = d * 1000 + dx
+              best = (t, l)
+            }
+          }
+        case .clip(_, let inner): scan(inner)
+        default: break
+        }
+      }
+    }
+    for item in items {
+      if case .image(let s) = item, s.frame.contains(point) { return .image(src: s.src, nth: s.nth) }
+    }
+    var task = 0
+    for item in items {
+      if case .checkbox(let r, _, _) = item {
+        if r.insetBy(dx: -3, dy: -3).contains(point) { return .task(nth: task) }
+        task += 1
+      }
+    }
+    scan(items)
+    guard let (t, l) = best else { return .text(offset: 0) }
+    var i = CTLineGetStringIndexForPosition(l.line, CGPoint(x: point.x - l.origin.x, y: 0))
+    if i == kCFNotFound { i = l.range.location }
+    i = min(max(i, l.range.location), l.range.location + l.range.length)
+    if let link = t.display.links.first(where: { NSLocationInRange(i, $0.0) }) { return .link(url: link.1) }
+    if let ref = t.display.refs.first(where: { NSLocationInRange(i, $0.0) }) {
+      return .ref(label: ref.1, target: ref.2)
+    }
+    let map = t.display.toSource
+    return .text(offset: i < map.count ? map[i] : t.display.endSource)
+  }
+}
+
 func drawLine(
   _ line: CTLine, at origin: CGPoint, _ palette: MarkdownPalette, _ ctx: CGContext, slanted: Bool = true
 ) {
@@ -424,16 +421,18 @@ func drawLine(
     let color = palette.cg(attrs[Attr.ink] as? Ink ?? Ink(.ink))
     let font = attrs[kCTFontAttributeName].map { $0 as! CTFont }
     ctx.setFillColor(color)
-    if let stroke = attrs[Attr.stroke] as? Double {
+    if let font, let stroke = attrs[Attr.strokeToFontSize] as? Double {
       ctx.setTextDrawingMode(.fillStroke)
       ctx.setStrokeColor(color)
-      ctx.setLineWidth((font.map(CTFontGetSize) ?? 12) * CGFloat(stroke))
+      ctx.setLineWidth(CTFontGetSize(font) * CGFloat(stroke))
     } else {
       ctx.setTextDrawingMode(.fill)
     }
-    let slant = slanted ? font.map { CTFontGetMatrix($0).c } ?? 0 : 0
+    let slant = slanted ? font.map(syntheticSlant) ?? 0 : 0
     ctx.textMatrix = CGAffineTransform(a: 1, b: 0, c: slant, d: -1, tx: 0, ty: 0)
     ctx.textPosition = origin
     CTRunDraw(run, ctx, CFRange())
   }
 }
+
+private func syntheticSlant(of font: CTFont) -> CGFloat { CTFontGetMatrix(font).c }

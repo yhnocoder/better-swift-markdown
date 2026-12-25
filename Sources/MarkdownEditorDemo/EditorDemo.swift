@@ -94,7 +94,6 @@ final class EditorDemo: NSObject, NSApplicationDelegate, MarkdownEditorDelegate 
     place()
   }
 
-  /// The other palette when the system's appearance changes: nothing is laid out again
   private func followAppearance() {
     guard let editor else { return }
     let now = window.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua

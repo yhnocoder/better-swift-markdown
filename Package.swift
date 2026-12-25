@@ -58,7 +58,6 @@ let package = Package(
     .testTarget(name: "MarkdownCoreTests", dependencies: ["MarkdownCore"], resources: [.copy("Fixtures")]),
     // what a test process may not show or touch, replaced in a test process only
     .target(name: "TestGuard"),
-    // the numbers of setting text, tables and pages, without fonts or views: what they are given is measured already
     .target(name: "TypesetCore"),
     .testTarget(name: "TypesetCoreTests", dependencies: ["TypesetCore"]),
     // Markdown laid out and drawn with Core Text, edited in place; formulas and diagrams in JavaScriptCore

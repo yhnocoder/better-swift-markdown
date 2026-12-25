@@ -6,8 +6,9 @@ import TypesetCore
     _ natural: [Double], least: [Double]? = nil, available: Double = 400, given: [Double?] = [], leastTotal: Double = 0
   ) -> TableColumns {
     TableColumns(
-      natural: natural, least: least ?? natural.map { _ in 0 }, minimum: 20, spacing: 17, available: available,
-      given: given, leastGiven: 25, leastTotal: leastTotal)
+      longestLines: natural, longestWords: least ?? natural.map { _ in 0 }, narrowestContent: 20, cellSpacing: 17,
+      border: 1, availableWidth: available, widthsSetByHand: given, narrowestSetByHand: 25,
+      narrowestTable: leastTotal)
   }
 
   func close(_ a: Double, _ b: Double) -> Bool { abs(a - b) < 1e-9 }

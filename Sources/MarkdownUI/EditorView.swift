@@ -358,7 +358,6 @@ public final class MarkdownEditorView: NSView {
     }
   }
 
-  /// Draws the Note, and what floats over it, in other colours (the system's appearance switched): nothing is laid out
   public func recolour(_ palette: MarkdownPalette) {
     sourceMode?.note.recolour(palette)
     core.recolour(palette)

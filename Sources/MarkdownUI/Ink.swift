@@ -1,18 +1,13 @@
 import CoreGraphics
 import Foundation
 
-/// What a laid out thing's colour is for. Layout records it, drawing looks it up in the palette
 indirect enum InkRole: Hashable, Sendable {
   case ink, ink2, ink3, surface, fill, codeBlock, hair, accent, accentInk, warn, link
-  /// a heading's own colour, or that of the text around it when the palette gives headings none
   case heading(InkRole)
-  /// a code token's, nil for the rest of the code
   case code(MarkdownTokenKind?)
   case highlight
-  /// by the names the Markdown and the host use
   case annotation(String)
   case seal(String)
-  /// a colour the source itself writes
   case fixed(MDColor)
 }
 

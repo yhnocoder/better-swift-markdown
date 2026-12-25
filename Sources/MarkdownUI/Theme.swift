@@ -27,11 +27,7 @@ public struct MDColor: Sendable, Hashable {
   public func alpha(_ k: Double) -> MDColor { MDColor(r, g, b, a * k) }
 }
 
-/// Everything a piece of Markdown is drawn with, in two parts: `typography` decides where everything is, `palette` only
-/// what colour it has. It is part of every cache key: two equal themes draw the same picture.
-/// The fields follow @yhnocoder/markdown's CSS variables (README, Theming) and the values its stylesheet writes itself
-/// (markdown.css); the host converts its own theme into this. Metrics default to that stylesheet's values, as a page
-/// of the web editor computes them.
+/// Everything a piece of Markdown is drawn with. It is part of every cache key: two equal themes draw the same picture.
 public struct MarkdownTheme: Sendable, Hashable {
   public struct Colors: Sendable, Hashable {
     /// --ink --ink-2 --ink-3: text, from dark to light
@@ -305,13 +301,10 @@ public struct MarkdownTheme: Sendable, Hashable {
   }
 }
 
-/// The part of a theme layout depends on: fonts, sizes and spacing. Two themes with equal typography lay out the same
 public struct MarkdownTypography: Sendable, Hashable {
   public var fonts: MarkdownTheme.Fonts
   public var metrics: MarkdownTheme.Metrics
-  /// code comments in the code font's italic
   public var italicComments: Bool
-  /// keywords and operators at this weight (--kw-w); nil: the code's own
   public var keywordWeight: Double?
 
   public init(
@@ -325,7 +318,6 @@ public struct MarkdownTypography: Sendable, Hashable {
   }
 }
 
-/// The part of a theme only drawing reads: a laid out document takes another palette without being laid out again
 public struct MarkdownPalette: Sendable, Hashable {
   public var colors: MarkdownTheme.Colors
   public var code: MarkdownTheme.CodeColors

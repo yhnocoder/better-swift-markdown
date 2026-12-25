@@ -1,43 +1,30 @@
-/// CSS automatic table layout: how wide each column's content is
 public struct TableColumns: Equatable, Sendable {
-  public var widths: [Double]
-  /// the whole table, spacing included
-  public var total: Double
+  public private(set) var widths: [Double]
+  public private(set) var total: Double
 
-  /// - natural: each column's longest line
-  /// - least: each column's longest word
-  /// - minimum: no column's content is narrower
-  /// - spacing: what each column takes beside its content
-  /// - available: the room for the table
-  /// - given: columns sized by hand, spacing included
-  /// - leastGiven: the least a column sized by hand takes, spacing included
-  /// - leastTotal: the least the table takes, shared out among its columns
   public init(
-    natural: [Double], least: [Double], minimum: Double, spacing: Double, available: Double, given: [Double?] = [],
-    leastGiven: Double, leastTotal: Double
+    longestLines: [Double], longestWords: [Double], narrowestContent: Double, cellSpacing: Double, border: Double,
+    availableWidth: Double, widthsSetByHand: [Double?] = [], narrowestSetByHand: Double, narrowestTable: Double
   ) {
-    let count = natural.count
-    let edges = Double(count) * spacing + 1
-    var widths = natural.map { max($0, minimum) }
-    let room = available - 1 - Double(count) * spacing
-    let wanted = widths.reduce(0, +)
-    if wanted > room {
-      let mins = least.map { max($0, minimum) }
-      let needed = mins.reduce(0, +)
-      widths =
-        needed >= room
-        ? mins : zip(mins, widths).map { $0 + ($1 - $0) * (room - needed) / max(1, wanted - needed) }
-    }
-    for (i, w) in given.enumerated() where i < count {
-      if let w { widths[i] = max(w - spacing, leastGiven - spacing) }
+    let edges = Double(longestLines.count) * cellSpacing + border
+    var widths = Self.fitting(
+      longestLines.map { max($0, narrowestContent) }, least: longestWords.map { max($0, narrowestContent) },
+      in: availableWidth - edges)
+    for (i, width) in widthsSetByHand.enumerated() where i < widths.count {
+      if let width { widths[i] = max(width, narrowestSetByHand) - cellSpacing }
     }
     let taken = widths.reduce(0, +)
-    total = max(leastTotal, taken + edges)
+    total = max(narrowestTable, taken + edges)
     let extra = total - (taken + edges)
-    if extra > 0 {
-      let sum = max(1, taken)
-      widths = widths.map { $0 + extra * $0 / sum }
-    }
-    self.widths = widths
+    self.widths = extra > 0 ? widths.map { $0 + extra * $0 / max(1, taken) } : widths
+  }
+
+  private static func fitting(_ preferred: [Double], least: [Double], in room: Double) -> [Double] {
+    let wanted = preferred.reduce(0, +)
+    let needed = least.reduce(0, +)
+    if wanted <= room { return preferred }
+    if needed >= room { return least }
+    let share = (room - needed) / max(1, wanted - needed)
+    return zip(least, preferred).map { $0 + ($1 - $0) * share }
   }
 }

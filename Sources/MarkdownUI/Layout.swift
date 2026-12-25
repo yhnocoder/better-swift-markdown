@@ -40,6 +40,8 @@ public final class MarkdownLayout: @unchecked Sendable {
   ) -> MarkdownLayout {
     var preparer = BlockPreparer(
       typography: theme.typography, resources: resources, info: layout, source: document.source, head: head)
+    let unlimitedWidth: CGFloat = 100_000
+    let layoutWidth = width ?? unlimitedWidth
     var items: [Item] = []
     var images: [MarkdownImageSlot] = []
     var frames: [CGRect] = []
@@ -48,11 +50,11 @@ public final class MarkdownLayout: @unchecked Sendable {
     var prev: MDBlock?
     for b in document.blocks {
       if let p = prev { y += preparer.gaps.gap(after: p, before: b) }
-      let rows = BlockRows(preparer.top(b), width: width ?? 100_000)
+      let rows = BlockRows(preparer.top(b), width: layoutWidth)
       let placed = PlacedRows(rows, at: y)
       items += placed.items
       images += placed.images
-      frames.append(CGRect(x: 0, y: y, width: width ?? 100_000, height: placed.bottom - y))
+      frames.append(CGRect(x: 0, y: y, width: layoutWidth, height: placed.bottom - y))
       widest = max(widest, rows.widest)
       y = placed.bottom
       prev = b
@@ -177,6 +179,14 @@ final class CodeScroller {
     self.room = room
     self.start = start
   }
+}
+
+/// What a Note's layouts keep from one to the next: an open diagram's last good picture, shown while its source does
+/// not draw (a diagram being typed is mostly not one)
+final class LayoutMemo: @unchecked Sendable {
+  var diagrams: [Int: (result: DiagramResult, source: String)] = [:]
+  /// an open formula block's last formula that typeset, by where its block starts
+  var maths: [Int: MathPicture] = [:]
 }
 
 extension Array {

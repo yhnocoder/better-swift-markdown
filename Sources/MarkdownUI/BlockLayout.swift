@@ -61,7 +61,6 @@ public final class BlockLayout: @unchecked Sendable {
   public private(set) var document: MarkdownDocument
   public let width: CGFloat
   private(set) var theme: MarkdownTheme
-  /// the colours it is drawn in: a new look or appearance with the same typography is only drawn again
   public var palette: MarkdownPalette {
     get { theme.palette }
     set { theme.palette = newValue }
@@ -377,7 +376,6 @@ public final class BlockLayout: @unchecked Sendable {
     return r
   }
 
-  /// Every piece's top: the gaps between neighbours as `MarkdownLayout.make` puts them
   func restack() {
     let gaps = BlockGaps(theme.typography, resources)
     var y: CGFloat = 0

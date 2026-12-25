@@ -10,9 +10,10 @@ private let allowed: [String: Set<String>] = [
   "TreeSitterHighlight": ["CodeUI", "Foundation", "TreeSitterCore"],
   "TestGuard": ["AppKit"],
   "MarkdownCore": ["CodeCore", "Foundation"],
+  "TypesetCore": ["Foundation"],
   "MarkdownUI": [
     "AppKit", "CodeUI", "CoreGraphics", "CoreText", "Foundation", "JavaScriptCore", "MarkdownCore", "Synchronization",
-    "TestGuard",
+    "TestGuard", "TypesetCore",
   ],
   "MarkdownBench": [
     "AppKit", "CodeUI", "CoreGraphics", "Foundation", "ImageIO", "MarkdownCore", "MarkdownUI", "UniformTypeIdentifiers",

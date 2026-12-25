@@ -104,7 +104,6 @@ public final class EditorCore {
     onRelayout?()
   }
 
-  /// The same layout in other colours (a switched appearance): nothing is laid out, the caret and scrolling stay
   public func recolour(_ palette: MarkdownPalette) {
     guard palette != layout.palette else { return }
     layout.palette = palette
