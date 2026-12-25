@@ -657,10 +657,10 @@ let book = MarkdownPaginator(flow) { pageIndex in
 
 MathJax 升级不依赖其他步骤，只需要在第 5 步之前完成。
 
-## 需要决定的事
+## 已经确认的取舍
 
-1. **`MarkdownTheme` 的不兼容改动。** 建议直接移动 `keywordWeight` 和 `italicComments`，不保留旧的写法，因为保留就意味着配色仍然可能影响排版。现有的调用方需要相应修改。
-2. **MathJax 升级后公式高度的细微变化。** 建议接受。如果必须和现在完全一致，就只能留在 MathJax 3，自己实现公式换行。
+1. **`MarkdownTheme` 有不兼容的改动。** `keywordWeight` 和 `italicComments` 直接移到 `typography`，不保留旧的写法，因为保留就意味着配色仍然可能影响排版。现有的调用方需要相应修改。
+2. **MathJax 升级后，公式高度有细微变化。** 如果要求和现在完全一致，就只能留在 MathJax 3，自己实现公式换行，所以接受这个变化。
 
 ## 还没有验证的部分
 
