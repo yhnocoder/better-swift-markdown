@@ -181,7 +181,7 @@ import Testing
     _ = testFonts
     let l = BlockLayout(MarkdownDocument(src), width: 600, theme: testTheme, layout: nil, resources: TestResources())
     _ = l.setHead(head)
-    return l.pieces.flatMap { $0.layout.caretTexts }.map { $0.display.string.string }.joined()
+    return l.pieces.flatMap { $0.laid.caretTexts }.map { $0.display.string.string }.joined()
   }
 
   @Test func foldedToTheSite() {

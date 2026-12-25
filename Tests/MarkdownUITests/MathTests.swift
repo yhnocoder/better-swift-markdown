@@ -74,7 +74,7 @@ struct MathTests {
     let l = MarkdownLayout.make(
       MarkdownDocument("$$\nE = mc^2 \\tag{1}\n$$"), width: 332, theme: testTheme, layout: nil,
       resources: MathResources(math: engines))
-    let xs = l.items.compactMap { item -> CGFloat? in
+    let xs = l.laid.items.compactMap { item -> CGFloat? in
       if case .math(let p, let s, let o, _) = item { o.x + CGFloat(p.width) * s } else { nil }
     }
     #expect(xs.count == 2)
@@ -92,7 +92,7 @@ struct DiagramTests {
     let l = MarkdownLayout.make(
       MarkdownDocument(src), width: 332, theme: testTheme, layout: nil, resources: MathResources(math: engines))
     var frames: [CGRect] = []
-    for item in l.items {
+    for item in l.laid.items {
       if case .clip(_, let inner) = item {
         for i in inner {
           if case .diagram(let paths, let texts, let r) = i {
@@ -110,7 +110,7 @@ struct DiagramTests {
     let l = MarkdownLayout.make(
       MarkdownDocument("```mermaid\nnot a diagram ((\n```"), width: 332, theme: testTheme, layout: nil,
       resources: MathResources(math: engines))
-    let texts = l.items.flatMap { item -> [String] in
+    let texts = l.laid.items.flatMap { item -> [String] in
       if case .clip(_, let inner) = item {
         return inner.compactMap { if case .text(let t) = $0 { return t.display.string.string } else { return nil } }
       }

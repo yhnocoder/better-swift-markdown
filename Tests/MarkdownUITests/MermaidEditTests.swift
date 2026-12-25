@@ -20,7 +20,7 @@ import Testing
   }
 
   func diagramFrames(_ l: BlockLayout) -> [CGRect] {
-    l.pieces.flatMap { $0.layout.items }.compactMap { item -> CGRect? in
+    l.pieces.flatMap { $0.laid.items }.compactMap { item -> CGRect? in
       if case .clip(_, let inner) = item, case .diagram(_, _, let f) = inner.first { return f }
       return nil
     }

@@ -37,13 +37,13 @@ struct InlineBox: Hashable {
 /// Attribute keys the layout reads back after CoreText has set the lines
 enum Attr {
   static let ink = NSAttributedString.Key("md.ink")
-  static let strokeToFontSize = NSAttributedString.Key("md.stroke")
+  static let strokeToFontSize = NSAttributedString.Key("md.strokeToFontSize")
   static let box = NSAttributedString.Key("md.box")
   static let boxID = NSAttributedString.Key("md.boxID")
   static let strike = NSAttributedString.Key("md.strike")
   static let highlight = NSAttributedString.Key("md.highlight")
   static let atom = NSAttributedString.Key("md.atom")
-  static let widthDependentAtom = NSAttributedString.Key("md.pending")
+  static let widthDependentAtom = NSAttributedString.Key("md.widthDependentAtom")
   static let link = NSAttributedString.Key("md.link")
   static let underline = NSAttributedString.Key("md.underline")
   static let ref = NSAttributedString.Key("md.ref")

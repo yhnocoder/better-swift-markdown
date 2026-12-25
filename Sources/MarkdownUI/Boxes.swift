@@ -6,7 +6,8 @@ import MarkdownCore
 /// Lines of text set inside an inline box (a caption, an annotated phrase): plain CoreText lines, relative to the box
 struct BoxText {
   struct Line {
-    let line: CTLine
+    let painted: PaintedLine
+    var line: CTLine { painted.line }
     /// the baseline, from the top of the text; x from the text's left
     let origin: CGPoint
   }
@@ -34,7 +35,7 @@ struct BoxText {
         start += n
       }
       let box = width ?? widest
-      out = raw.map { Line(line: $0.0, origin: CGPoint(x: center ? (box - $0.1) / 2 : 0, y: $0.2)) }
+      out = raw.map { Line(painted: PaintedLine($0.0), origin: CGPoint(x: center ? (box - $0.1) / 2 : 0, y: $0.2)) }
       size = CGSize(width: box, height: y)
     } else {
       size = CGSize(width: 0, height: lineHeight)
@@ -43,7 +44,7 @@ struct BoxText {
   }
 
   func draw(at o: CGPoint, _ inks: InkColors, _ ctx: CGContext) {
-    for l in lines { drawLine(l.line, at: CGPoint(x: o.x + l.origin.x, y: o.y + l.origin.y), inks, ctx) }
+    for l in lines { l.painted.drawGlyphs(at: CGPoint(x: o.x + l.origin.x, y: o.y + l.origin.y), inks, ctx) }
   }
 }
 

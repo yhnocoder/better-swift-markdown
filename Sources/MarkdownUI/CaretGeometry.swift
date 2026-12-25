@@ -97,7 +97,7 @@ extension TextBlock {
   }
 }
 
-extension MarkdownLayout {
+extension LaidItems {
   /// The text the caret moves through, in reading order
   var caretTexts: [TextBlock] {
     var out: [TextBlock] = []
@@ -141,7 +141,7 @@ extension BlockLayout {
   func spot(_ offset: Int) -> Spot? {
     guard let i = pieceIndex(offset) else { return nil }
     let q = offset - shifts[i]
-    let texts = pieces[i].layout.caretTexts
+    let texts = pieces[i].laid.caretTexts
     guard let t = texts.first(where: { $0.holds(q) }) ?? texts.last(where: { $0.sourceStart <= q }) ?? texts.first
     else { return nil }
     return Spot(text: t, piece: i, shift: shifts[i], top: tops[i], left: sx(i, t))
@@ -183,16 +183,16 @@ extension BlockLayout {
     var i = min(firstPieceIndex(atOrBelow: p.y), pieces.count - 1)
     // a block without text (a rule, a formula block): the nearest one with text, looking down then up
     var probe = i
-    while probe < pieces.count, pieces[probe].layout.caretTexts.isEmpty { probe += 1 }
+    while probe < pieces.count, pieces[probe].laid.caretTexts.isEmpty { probe += 1 }
     if probe == pieces.count {
       probe = i
-      while probe >= 0, pieces[probe].layout.caretTexts.isEmpty { probe -= 1 }
+      while probe >= 0, pieces[probe].laid.caretTexts.isEmpty { probe -= 1 }
     }
     guard probe >= 0 else { return MDCaret(MarkdownEditing.start(of: document)) }
     i = probe
     var best: (TextBlock, Int, CGPoint)?
     var bestD = CGFloat.infinity
-    for t in pieces[i].layout.caretTexts {
+    for t in pieces[i].laid.caretTexts {
       // in the text's own points: a code block's lines are scrolled on their own
       let local = CGPoint(x: p.x + sx(i, t), y: p.y - tops[i])
       for (k, l) in t.lines.enumerated() {
@@ -214,7 +214,7 @@ extension BlockLayout {
   public func atom(at p: CGPoint) -> Range<Int>? {
     guard !pieces.isEmpty else { return nil }
     let i = min(firstPieceIndex(atOrBelow: p.y), pieces.count - 1)
-    for t in pieces[i].layout.caretTexts {
+    for t in pieces[i].laid.caretTexts {
       let local = CGPoint(x: p.x + sx(i, t), y: p.y - tops[i])
       for l in t.lines where local.y >= l.top && local.y <= l.top + l.height {
         for run in CTLineGetGlyphRuns(l.line) as! [CTRun] {
@@ -237,7 +237,7 @@ extension BlockLayout {
   public func link(at p: CGPoint) -> (offset: Int, url: String)? {
     guard !pieces.isEmpty else { return nil }
     let i = min(firstPieceIndex(atOrBelow: p.y), pieces.count - 1)
-    for t in pieces[i].layout.caretTexts where !t.display.links.isEmpty {
+    for t in pieces[i].laid.caretTexts where !t.display.links.isEmpty {
       let local = CGPoint(x: p.x + sx(i, t), y: p.y - tops[i])
       for l in t.lines where local.y >= l.top && local.y <= l.top + l.height {
         var j = CTLineGetStringIndexForPosition(l.line, CGPoint(x: local.x - l.origin.x, y: 0))
@@ -258,7 +258,7 @@ extension BlockLayout {
   public func rects(forAtom range: Range<Int>) -> CGRect? {
     guard let i = pieceIndex(range.lowerBound) else { return nil }
     let d = shifts[i]
-    for t in pieces[i].layout.caretTexts {
+    for t in pieces[i].laid.caretTexts {
       for l in t.lines {
         for run in CTLineGetGlyphRuns(l.line) as! [CTRun] {
           let attrs = CTRunGetAttributes(run) as NSDictionary
@@ -283,7 +283,7 @@ extension BlockLayout {
     for i in a...b {
       let lo = range.lowerBound - shifts[i]
       let hi = range.upperBound - shifts[i]
-      for t in pieces[i].layout.caretTexts where t.display.endSource >= lo && t.sourceStart <= hi {
+      for t in pieces[i].laid.caretTexts where t.display.endSource >= lo && t.sourceStart <= hi {
         let ja = t.displayIndex(lo)
         let jb = t.displayIndex(hi)
         for l in t.lines {
@@ -315,7 +315,7 @@ extension BlockLayout {
   /// finds its target, in the link colour (.md-ref:hover; a reference that finds nothing keeps its hairline)
   public func refLine(_ range: Range<Int>) -> CGRect? {
     guard let i = pieceIndex(range.lowerBound) else { return nil }
-    for t in pieces[i].layout.caretTexts {
+    for t in pieces[i].laid.caretTexts {
       for l in t.lines {
         for run in CTLineGetGlyphRuns(l.line) as! [CTRun] {
           guard let a = (CTRunGetAttributes(run) as NSDictionary)[Attr.atom] as? AtomBox, case .ref(let r) = a.content
@@ -339,7 +339,7 @@ extension BlockLayout {
       let d = shifts[i]
       let lo = range.lowerBound - d
       let hi = range.upperBound - d
-      for t in pieces[i].layout.caretTexts where t.display.endSource >= lo && t.sourceStart <= hi {
+      for t in pieces[i].laid.caretTexts where t.display.endSource >= lo && t.sourceStart <= hi {
         let ja = t.displayIndex(lo)
         let jb = t.displayIndex(hi)
         for (k, l) in t.lines.enumerated() {
@@ -400,7 +400,7 @@ extension BlockLayout {
       r.offset += s.shift
       return r
     }
-    let texts = pieces[s.piece].layout.caretTexts
+    let texts = pieces[s.piece].laid.caretTexts
     let ti = texts.firstIndex { $0 === t } ?? 0
     if down ? ti < texts.count - 1 : ti > 0 {
       // the text below (or above) in this block: a cell under a cell, the next code line, the next item
@@ -424,7 +424,7 @@ extension BlockLayout {
   private func firstText(from start: Int, down: Bool, x: CGFloat) -> MDCaret? {
     var i = start
     while i >= 0, i < pieces.count {
-      let ts = pieces[i].layout.caretTexts
+      let ts = pieces[i].laid.caretTexts
       if let n = down ? ts.first : ts.last {
         let nk = down ? 0 : n.lines.count - 1
         var r = n.hit(CGPoint(x: x + sx(i, n), y: n.lines[nk].top + n.lines[nk].height / 2), line: nk)
@@ -457,7 +457,7 @@ extension BlockLayout {
     let ph = CGFloat(m.cellPadding[1])
     guard let first = table.rows.first?.first, let i = pieceIndex(first.text.offsets[0]) else { return [] }
     let d = shifts[i]
-    let texts = pieces[i].layout.caretTexts
+    let texts = pieces[i].laid.caretTexts
     return table.rows.map { row in
       row.map { cell in
         let q = cell.text.offsets[0] - d
@@ -493,7 +493,7 @@ extension BlockLayout {
 
   private func codeScrolls(in i: Int) -> [CodeScroll] {
     var out: [CodeScroll] = []
-    for case .clip(_, let inner) in pieces[i].layout.items {
+    for case .clip(_, let inner) in pieces[i].laid.items {
       guard case .text(let t)? = inner.first, let c = t.scroller, c.room > 0.5 else { continue }
       out.append(CodeScroll(start: c.start + shifts[i], box: c.box.offsetBy(dx: -sx(i), dy: tops[i]), room: c.room))
     }

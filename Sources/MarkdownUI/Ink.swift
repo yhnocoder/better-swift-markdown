@@ -1,9 +1,9 @@
 import CoreGraphics
 import Foundation
 
-indirect enum InkRole: Hashable, Sendable {
+enum InkRole: Hashable, Sendable {
   case ink, ink2, ink3, surface, fill, codeBlock, hair, accent, accentInk, warn, link
-  case heading(InkRole)
+  indirect case heading(InkRole)
   case code(MarkdownTokenKind?)
   case highlight
   case annotation(String)

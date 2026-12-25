@@ -18,18 +18,23 @@ struct Row {
 
 struct Cover {
   enum Kind {
-    case item(Item)
+    case listMarker(Item)
     case quote(x: CGFloat, width: CGFloat)
     case panel(x: CGFloat, width: CGFloat, radius: CGFloat, padding: CGFloat, scrollerBodyStart: Int?)
     case frame(x: CGFloat, width: CGFloat, radius: CGFloat)
     case table(x: CGFloat, width: CGFloat, columnLines: [CGFloat], radius: CGFloat, drawableWidth: CGFloat)
   }
   static let tableLine: CGFloat = 1
+  private static let openMathCornerRadius: CGFloat = 6
+
+  static func openMathFrame(x: CGFloat, width: CGFloat) -> Kind {
+    .frame(x: x, width: width, radius: openMathCornerRadius)
+  }
 
   var kind: Kind
   var rows: Range<Int>
-  var spaceAboveFirstRow: CGFloat
-  var spaceBelowLastRow: CGFloat
+  var insetAbove: CGFloat
+  var insetBelow: CGFloat
 }
 
 struct BlockRows {
@@ -67,7 +72,7 @@ struct BlockRows {
     case .math(let math):
       add(math, x: x, width: width)
     case .openMath(let tex, let math, let padding):
-      cover(.frame(x: x, width: width, radius: 6)) {
+      cover(Cover.openMathFrame(x: x, width: width)) {
         let first = $0.rows.count
         $0.add(tex, x: x + padding, width: width - 2 * padding)
         $0.rows[first].above += padding
@@ -101,12 +106,12 @@ struct BlockRows {
   private mutating func cover(_ kind: Cover.Kind, _ body: (inout BlockRows) -> Void) {
     let at = covers.count
     let first = rows.count
-    covers.append(Cover(kind: kind, rows: first..<first, spaceAboveFirstRow: 0, spaceBelowLastRow: 0))
+    covers.append(Cover(kind: kind, rows: first..<first, insetAbove: 0, insetBelow: 0))
     body(&self)
     ensureRow(since: first)
     covers[at].rows = first..<rows.count
-    covers[at].spaceAboveFirstRow = rows[first].above
-    covers[at].spaceBelowLastRow = rows[rows.count - 1].below
+    covers[at].insetAbove = rows[first].above
+    covers[at].insetBelow = rows[rows.count - 1].below
   }
 
   private mutating func add(_ t: PreparedText, x: CGFloat, width: CGFloat) {
@@ -131,10 +136,10 @@ struct BlockRows {
   }
 
   private static func set(
-    _ t: PreparedText, x: CGFloat, width: CGFloat, imageRoom: CGFloat? = nil, wrap: Bool = true,
+    _ t: PreparedText, x: CGFloat, width: CGFloat, wrap: Bool = true,
     lineLengths: [Int]? = nil
   ) -> TextBlock {
-    let d = t.display.laid(in: imageRoom ?? width)
+    let d = t.display.laid(in: width)
     let style = t.style
     let strut = FontBook.font(style.families, size: style.size, weight: style.weight, italic: style.italic)
     let lh = t.lineHeightRatio * style.size
@@ -145,8 +150,8 @@ struct BlockRows {
     let n = attr.length
     var widest: CGFloat = 0
     if n == 0 {
-      let line = CTLineCreateWithAttributedString(NSAttributedString(string: ""))
-      lines.append(.init(line: line, origin: CGPoint(x: x, y: strutAbove), top: 0, height: lh, range: NSRange()))
+      let line = PaintedLine("", font: nil, ink: style.color)
+      lines.append(.init(painted: line, origin: CGPoint(x: x, y: strutAbove), top: 0, height: lh, range: NSRange()))
       let block = TextBlock(display: d, lines: lines, frame: CGRect(x: x, y: 0, width: width, height: lh))
       block.caret = t.holdsCaret
       return block
@@ -167,14 +172,14 @@ struct BlockRows {
       if isMinContent { len = max(len, wordEnd(attr.string as NSString, from: start, n) - start) }
       len = max(1, len)
       let line = CTTypesetterCreateLine(ts, CFRange(location: start, length: len))
+      let painted = PaintedLine(line)
       var above = strutAbove
       var below = lh - strutAbove
       var align = t.align
-      for run in CTLineGetGlyphRuns(line) as! [CTRun] {
-        guard let a = (CTRunGetAttributes(run) as NSDictionary)[Attr.atom] as? AtomBox else { continue }
-        above = max(above, a.ascent)
-        below = max(below, a.descent)
-        if a.center { align = .center }
+      for a in painted.atoms {
+        above = max(above, a.box.ascent)
+        below = max(below, a.box.descent)
+        if a.box.center { align = .center }
       }
       let lw = CGFloat(CTLineGetTypographicBounds(line, nil, nil, nil) - CTLineGetTrailingWhitespaceWidth(line))
       widest = max(widest, lw)
@@ -186,7 +191,7 @@ struct BlockRows {
         }
       lines.append(
         .init(
-          line: line, origin: CGPoint(x: lx, y: top + above), top: top, height: above + below,
+          painted: painted, origin: CGPoint(x: lx, y: top + above), top: top, height: above + below,
           range: NSRange(location: start, length: len)))
       top += above + below
       start += len
@@ -199,16 +204,13 @@ struct BlockRows {
 
   private static func atoms(_ l: TextBlock.Line) -> [Item] {
     var out: [Item] = []
-    for run in CTLineGetGlyphRuns(l.line) as! [CTRun] {
-      let attrs = CTRunGetAttributes(run) as NSDictionary
-      guard let a = attrs[Attr.atom] as? AtomBox else { continue }
-      let x = l.origin.x + CTLineGetOffsetForStringIndex(l.line, CTRunGetStringRange(run).location, nil)
-      switch a.content {
+    for a in l.painted.atoms {
+      let x = l.origin.x + a.x
+      switch a.box.content {
       case .math(let pic, let size):
-        let color = attrs[Attr.ink] as? Ink ?? Ink(.ink)
-        out.append(.math(pic, size: size, origin: CGPoint(x: x, y: l.origin.y), color: color))
+        out.append(.math(pic, size: size, origin: CGPoint(x: x, y: l.origin.y), color: a.ink))
       case .image(let src, let nth, let figure, let broken, let frame, let loops):
-        let mid = (a.ascent - a.descent) / 2
+        let mid = (a.box.ascent - a.box.descent) / 2
         let top = l.origin.y - mid - figure.height / 2
         if figure.broken == nil {
           let r = CGRect(x: x, y: top, width: figure.image.width, height: figure.image.height)
@@ -234,7 +236,7 @@ struct BlockRows {
     for item in list.items {
       let first = rows.count
       let cx = x + item.textInset
-      cover(.item(Self.marker(item.marker, at: cx))) {
+      cover(.listMarker(Self.marker(item.marker, at: cx))) {
         $0.add(item.children, x: cx, width: width - item.textInset)
         $0.ensureRow(since: first)
         let height = $0.rows[first...].reduce(0) { $0 + $1.above + $1.height + $1.below }
@@ -252,10 +254,11 @@ struct BlockRows {
       return .bullet(r.offsetBy(dx: cx, dy: 0), kind, Ink(.ink3))
     case .number(let t):
       let b = set(t, x: 0, width: 0, wrap: false)
-      let w = b.lines.first.map { CGFloat(CTLineGetTypographicBounds($0.line, nil, nil, nil)) } ?? 0
+      let w = b.lines.first?.painted.width ?? 0
       let lines = b.lines.map {
         TextBlock.Line(
-          line: $0.line, origin: CGPoint(x: cx - w, y: $0.origin.y), top: $0.top, height: $0.height, range: $0.range)
+          painted: $0.painted, origin: CGPoint(x: cx - w, y: $0.origin.y), top: $0.top, height: $0.height,
+          range: $0.range)
       }
       return .text(
         TextBlock(
@@ -330,11 +333,12 @@ struct BlockRows {
     let (pv, ph) = t.cellPadding
     let line = Cover.tableLine
     let spacing = 2 * ph + line
-    let content = t.contentWidths(in: width)
+    let (cells, content) = t.laid(in: width)
     let columns = TableColumns(
       longestLines: content.longestLines.map { Double($0) }, longestWords: content.longestWords.map { Double($0) },
       narrowestContent: Double(t.narrowestContent), cellSpacing: Double(spacing), border: Double(line),
-      availableWidth: Double(width), widthsSetByHand: t.sizesSetByHand?.cols ?? [], narrowestSetByHand: 25,
+      availableWidth: Double(width), widthsSetByHand: t.sizesSetByHand?.cols ?? [],
+      narrowestSetByHand: PreparedTable.narrowestColumnSetByHand,
       narrowestTable: Double(min(t.narrowestTable, width)))
     let widths = columns.widths.map { CGFloat($0) }
     let total = CGFloat(columns.total)
@@ -348,12 +352,12 @@ struct BlockRows {
     let kind = Cover.Kind.table(
       x: x, width: total, columnLines: columnLines, radius: t.radius, drawableWidth: max(width, total))
     cover(kind) {
-      for (r, cells) in t.cells.enumerated() {
+      for (r, row) in cells.enumerated() {
         var cx = x + line
         var height: CGFloat = 0
         var texts: [TextBlock] = []
-        for (c, cell) in cells.enumerated() {
-          let block = Self.set(cell, x: cx + ph, width: widths[c], imageRoom: width).moved(by: pv)
+        for (c, cell) in row.enumerated() {
+          let block = Self.set(cell, x: cx + ph, width: widths[c]).moved(by: pv)
           texts.append(block)
           height = max(height, block.frame.height + 2 * pv)
           cx += widths[c] + spacing
@@ -368,7 +372,7 @@ struct BlockRows {
         }
         $0.rows.append(
           Row(
-            above: line, height: height, below: r == t.cells.count - 1 ? line : 0,
+            above: line, height: height, below: r == cells.count - 1 ? line : 0,
             content: items.map { .item($0) }))
       }
     }
@@ -400,7 +404,7 @@ struct PlacedRows {
     for (i, row) in block.rows.enumerated() {
       let y = bottom + row.above
       while next < block.covers.count, block.covers[next].rows.lowerBound == i {
-        begin(block.covers[next], at: y - block.covers[next].spaceAboveFirstRow)
+        begin(block.covers[next], at: y - block.covers[next].insetAbove)
         next += 1
       }
       if let o = open.last, i > o.cover.rows.lowerBound, case .table(let x, let width, _, _, _) = o.cover.kind {
@@ -410,7 +414,7 @@ struct PlacedRows {
       }
       for c in row.content { place(c, at: y) }
       while let o = open.last, o.cover.rows.upperBound == i + 1 {
-        end(o, at: y + row.height + o.cover.spaceBelowLastRow)
+        end(o, at: y + row.height + o.cover.insetBelow)
       }
       bottom = y + row.height + row.below
     }
@@ -449,7 +453,7 @@ struct PlacedRows {
     endText()
     open.append(Open(cover: cover, top: top, before: items))
     items = []
-    if case .item(let marker) = cover.kind { items.append(marker.moved(by: top)) }
+    if case .listMarker(let marker) = cover.kind { items.append(marker.moved(by: top)) }
   }
 
   private mutating func end(_ o: Open, at bottom: CGFloat) {
@@ -459,7 +463,7 @@ struct PlacedRows {
     let top = o.top
     items = o.before
     switch o.cover.kind {
-    case .item:
+    case .listMarker:
       items += inner
     case .quote(let x, let width):
       items += inner
@@ -496,7 +500,8 @@ struct PlacedRows {
 
 extension TextBlock.Line {
   func moved(by dy: CGFloat) -> TextBlock.Line {
-    .init(line: line, origin: CGPoint(x: origin.x, y: origin.y + dy), top: top + dy, height: height, range: range)
+    .init(
+      painted: painted, origin: CGPoint(x: origin.x, y: origin.y + dy), top: top + dy, height: height, range: range)
   }
 }
 

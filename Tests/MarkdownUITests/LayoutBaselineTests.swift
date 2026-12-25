@@ -57,9 +57,7 @@ import UniformTypeIdentifiers
     let ctx = Self.context(size, scale: 2)
     draw(ctx)
     let file = folder.appending(path: name.replacingOccurrences(of: " ", with: "_") + ".png")
-    guard let source = CGImageSourceCreateWithURL(file as CFURL, nil),
-      let was = CGImageSourceCreateImageAtIndex(source, 0, nil)
-    else {
+    if Self.recording {
       try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
       let out = try #require(
         CGImageDestinationCreateWithURL(file as CFURL, UTType.png.identifier as CFString, 1, nil))
@@ -67,6 +65,8 @@ import UniformTypeIdentifiers
       #expect(CGImageDestinationFinalize(out))
       return
     }
+    let source = try #require(CGImageSourceCreateWithURL(file as CFURL, nil), "\(name): no picture to compare with")
+    let was = try #require(CGImageSourceCreateImageAtIndex(source, 0, nil), "\(name): the picture cannot be read")
     try #require(was.width == ctx.width && was.height == ctx.height, "\(name): another size")
     let old = Self.context(CGSize(width: ctx.width, height: ctx.height), scale: 1)
     old.translateBy(x: 0, y: CGFloat(ctx.height))
@@ -104,7 +104,7 @@ import UniformTypeIdentifiers
       dump.theme = look.theme
       dump.section(name)
       dump.add("widest \(BaselineDump.n(l.widestLine))")
-      dump.layout(l, runs: width == 332)
+      dump.layout(l.laid, size: l.size, blockFrames: l.blockFrames, runs: width == 332)
       guard width != nil else { continue }
       try pixels(name, l.size) { ctx in
         l.draw(in: ctx, scale: 2, clip: CGRect(origin: .zero, size: l.size)) { _ in Self.picture }
@@ -209,7 +209,9 @@ import UniformTypeIdentifiers
       dump.add("tops " + l.tops.map(BaselineDump.n).joined(separator: " "))
       for p in l.pieces where !p.opened.isEmpty {
         dump.add("opened \(p.opened) \(BaselineDump.n(p.height))")
-        dump.layout(p.layout, runs: true)
+        let size = CGSize(width: l.width, height: MarkdownLayout.roundedUp(p.height))
+        dump.layout(
+          p.laid, size: size, blockFrames: [CGRect(x: 0, y: 0, width: l.width, height: p.height)], runs: true)
       }
       if let h = l.head { dump.add("caret \(l.caretRect(MDCaret(h)).map(BaselineDump.r) ?? "-")") }
       try pixels("editing \(name)", l.size) { ctx in

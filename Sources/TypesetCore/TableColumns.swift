@@ -24,7 +24,6 @@ public struct TableColumns: Equatable, Sendable {
     let needed = least.reduce(0, +)
     if wanted <= room { return preferred }
     if needed >= room { return least }
-    let share = (room - needed) / max(1, wanted - needed)
-    return zip(least, preferred).map { $0 + ($1 - $0) * share }
+    return zip(least, preferred).map { $0 + ($1 - $0) * (room - needed) / max(1, wanted - needed) }
   }
 }

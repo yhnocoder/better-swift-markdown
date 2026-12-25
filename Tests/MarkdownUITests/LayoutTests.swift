@@ -97,7 +97,9 @@ func render(_ l: MarkdownLayout, scale: CGFloat) -> CGContext {
   /// A one-word definition reads as a link definition; it is shown as its source
   @Test func aOneWordFootnoteDefinitionIsShownAsItsSource() {
     let l = layout("[^1]: 词")
-    let texts = l.items.compactMap { if case .text(let t) = $0 { return t.display.string.string } else { return nil } }
+    let texts = l.laid.items.compactMap {
+      if case .text(let t) = $0 { return t.display.string.string } else { return nil }
+    }
     #expect(texts == ["[^1]: 词"])
     #expect(l.size.height > 10)
   }

@@ -41,12 +41,12 @@ import Testing
     func layout(_ s: String) -> MarkdownLayout {
       MarkdownLayout.make(MarkdownDocument(s), width: 320, theme: testTheme, layout: nil, resources: TestResources())
     }
-    func texts(_ l: MarkdownLayout) -> [CGFloat] { l.caretTexts.map(\.frame.minX) }
+    func texts(_ l: MarkdownLayout) -> [CGFloat] { l.laid.caretTexts.map(\.frame.minX) }
     func boxes(_ l: MarkdownLayout) -> [CGFloat] {
-      l.items.compactMap { if case .checkbox(let r, _, _) = $0 { r.minX } else { nil } }
+      l.laid.items.compactMap { if case .checkbox(let r, _, _) = $0 { r.minX } else { nil } }
     }
     func bullets(_ l: MarkdownLayout) -> [CGFloat] {
-      l.items.compactMap { if case .bullet(let r, _, _) = $0 { r.midX } else { nil } }
+      l.laid.items.compactMap { if case .bullet(let r, _, _) = $0 { r.midX } else { nil } }
     }
     let m = layout(mixed)
     // the bullet items' text and markers sit as in a list of bullets alone, the tasks as in a list of tasks alone
@@ -131,7 +131,7 @@ import Testing
     let v = try view(src, caret: 10, math: true)
     v.selection = MDSelection(10)
     func formulas() -> Int {
-      v.core.layout.pieces.flatMap { $0.layout.items }.filter { if case .math = $0 { true } else { false } }.count
+      v.core.layout.pieces.flatMap { $0.laid.items }.filter { if case .math = $0 { true } else { false } }.count
     }
     #expect(formulas() == 1)
     v.insertText("}", replacementRange: NSRange(location: NSNotFound, length: 0))

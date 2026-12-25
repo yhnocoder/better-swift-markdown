@@ -33,6 +33,12 @@ struct PreparedText {
   var lineHeightRatio: CGFloat
   var align = Align.left
   var holdsCaret = true
+
+  func laid(in width: CGFloat) -> PreparedText {
+    var out = self
+    out.display = display.laid(in: width)
+    return out
+  }
 }
 
 struct PreparedList {
@@ -104,11 +110,14 @@ struct PreparedTable {
     case dependOnTableWidth
   }
 
-  func contentWidths(in width: CGFloat) -> ColumnContentWidths {
+  static let narrowestColumnSetByHand: Double = 25
+
+  func laid(in width: CGFloat) -> (cells: [[PreparedText]], contentWidths: ColumnContentWidths) {
     switch contentWidths {
-    case .known(let widths): widths
+    case .known(let widths): return (cells, widths)
     case .dependOnTableWidth:
-      ColumnContentWidths(cells.map { $0.map { $0.display.laid(in: width) } }, columns: columns)
+      let laid = cells.map { $0.map { $0.laid(in: width) } }
+      return (laid, ColumnContentWidths(laid.map { $0.map(\.display) }, columns: columns))
     }
   }
 }

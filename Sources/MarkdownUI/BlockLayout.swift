@@ -17,7 +17,7 @@ public final class BlockLayout: @unchecked Sendable {
   final class Piece {
     /// the block as laid out (its ranges as they were then; `shift` moves them to the document's)
     let block: MDBlock
-    let layout: MarkdownLayout
+    let laid: LaidItems
     let height: CGFloat
     /// the counters it started from, and what it added to them
     let start: BlockCounters
@@ -25,12 +25,12 @@ public final class BlockLayout: @unchecked Sendable {
     /// the constructs the caret opened when it was laid out (MarkdownEditing.openings), in its own ranges
     let opened: [Range<Int>]
     init(
-      block: MDBlock, layout: MarkdownLayout, height: CGFloat, start: BlockCounters, added: BlockCounters,
+      block: MDBlock, laid: LaidItems, height: CGFloat, start: BlockCounters, added: BlockCounters,
       opened: [Range<Int>] = []
     ) {
       self.opened = opened
       self.block = block
-      self.layout = layout
+      self.laid = laid
       self.height = height
       self.start = start
       self.added = added
@@ -284,7 +284,7 @@ public final class BlockLayout: @unchecked Sendable {
       ctx.translateBy(x: -s, y: y)
       let local = clip.offsetBy(dx: s, dy: -y)
       let slot = { (m: MarkdownImageSlot) in image(m.moved(by: y)) }
-      let p = pieces[i].layout
+      let p = pieces[i].laid
       let painter = LayoutPainter(typography: theme.typography, inks: inks, mathTextFont: p.mathTextFont)
       let scrolled = codeScrollX.isEmpty ? [] : scrolledCodes(p.items, shift: shifts[i])
       if scrolled.isEmpty {
@@ -335,12 +335,12 @@ public final class BlockLayout: @unchecked Sendable {
       }
       return nil
     }
-    return find(pieces[i].layout.items).map { $0.offsetBy(dx: -(scrollX[i] ?? 0), dy: tops[i]) }
+    return find(pieces[i].laid.items).map { $0.offsetBy(dx: -(scrollX[i] ?? 0), dy: tops[i]) }
   }
 
   /// The images to draw, where they are in the whole Note
   public var images: [MarkdownImageSlot] {
-    zip(pieces, tops).flatMap { p, y in p.layout.images.map { $0.moved(by: y) } }
+    zip(pieces, tops).flatMap { p, y in p.laid.images.map { $0.moved(by: y) } }
   }
 
   // MARK: laying out
@@ -355,17 +355,15 @@ public final class BlockLayout: @unchecked Sendable {
       typography: theme.typography, resources: resources, info: info, source: document.source,
       head: opened.isEmpty ? nil : head, memo: memo, counters: counters)
     let placed = PlacedRows(BlockRows(preparer.top(b), width: width), at: 0)
-    let size = CGSize(width: width, height: MarkdownLayout.roundedUp(placed.bottom))
-    let layout = MarkdownLayout(
-      size: size, blockFrames: [CGRect(x: 0, y: 0, width: width, height: placed.bottom)], images: placed.images,
-      items: placed.items, theme: theme, mathTextFont: (resources.math as? JSEngines)?.textFont)
+    let laid = LaidItems(
+      items: placed.items, images: placed.images, mathTextFont: (resources.math as? JSEngines)?.textFont)
     let end = preparer.counters
     var added = BlockCounters(
       tables: end.tables - counters.tables, codes: end.codes - counters.codes, tasks: end.tasks - counters.tasks)
     for (src, n) in end.images where n != counters.images[src, default: 0] {
       added.images[src] = n - counters.images[src, default: 0]
     }
-    return Piece(block: b, layout: layout, height: placed.bottom, start: counters, added: added, opened: opened)
+    return Piece(block: b, laid: laid, height: placed.bottom, start: counters, added: added, opened: opened)
   }
 
   private static func adding(_ c: BlockCounters, _ d: BlockCounters) -> BlockCounters {

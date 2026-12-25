@@ -424,9 +424,9 @@ struct BaselineDump {
   mutating func section(_ name: String) { lines.append("## \(name)") }
   mutating func add(_ s: String) { lines.append(s) }
 
-  mutating func layout(_ l: MarkdownLayout, runs: Bool) {
-    add("size \(Self.s(l.size))")
-    add("blocks " + l.blockFrames.map(Self.r).joined(separator: " "))
+  mutating func layout(_ l: LaidItems, size: CGSize, blockFrames: [CGRect], runs: Bool) {
+    add("size \(Self.s(size))")
+    add("blocks " + blockFrames.map(Self.r).joined(separator: " "))
     for i in l.images { add("slot \(slot(i))") }
     items(l.items, runs: runs, indent: "")
   }
@@ -488,7 +488,7 @@ struct BaselineDump {
     for l in t.lines {
       let s = (d.string.string as NSString).substring(with: l.range)
       add("\(indent)  line \(Self.p(l.origin)) \(Self.n(l.top)) \(Self.n(l.height)) \(s.debugDescription)")
-      if runs { self.runs(l.line, indent: indent + "    ") }
+      if runs { self.runs(l.painted, indent: indent + "    ") }
     }
   }
 
@@ -509,9 +509,8 @@ struct BaselineDump {
   private mutating func box(_ name: String, _ b: BoxText, runs: Bool, indent: String) {
     add("\(indent)\(name) \(Self.s(b.size))")
     for l in b.lines {
-      let w = CGFloat(CTLineGetTypographicBounds(l.line, nil, nil, nil))
-      add("\(indent)  line \(Self.p(l.origin)) \(Self.n(w))")
-      if runs { self.runs(l.line, indent: indent + "    ") }
+      add("\(indent)  line \(Self.p(l.origin)) \(Self.n(l.painted.width))")
+      if runs { self.runs(l.painted, indent: indent + "    ") }
     }
   }
 
@@ -536,15 +535,20 @@ struct BaselineDump {
     if let b = r.badge { self.runs(b, indent: indent + "  badge ") }
   }
 
-  private mutating func runs(_ line: CTLine, indent: String) {
+  private mutating func runs(_ l: PaintedLine, indent: String) {
     var last = ""
     var width: CGFloat = 0
     var length = 0
     func flush(_ out: inout [String]) {
       if !last.isEmpty { out.append("\(indent)\(length) \(Self.n(width)) \(last)") }
     }
-    for run in CTLineGetGlyphRuns(line) as! [CTRun] {
-      let k = look(run)
+    for (i, run) in (CTLineGetGlyphRuns(l.line) as! [CTRun]).enumerated() {
+      let ink =
+        switch l.glyphs {
+        case .oneInk(let ink): ink
+        case .runByRun(let runs): runs[i].ink
+        }
+      let k = look(run, ink)
       if k != last || k.contains("atom") {
         flush(&lines)
         last = k
@@ -557,13 +561,13 @@ struct BaselineDump {
     flush(&lines)
   }
 
-  private func look(_ run: CTRun) -> String {
+  private func look(_ run: CTRun, _ ink: Ink) -> String {
     let a = CTRunGetAttributes(run) as NSDictionary
     let f = a[kCTFontAttributeName] as! CTFont
     var s = "\(CTFontCopyPostScriptName(f)) \(Self.n(CTFontGetSize(f)))"
     let slant = CTFontGetMatrix(f).c
     if slant != 0 { s += " slant \(Self.n(slant))" }
-    s += " " + color(a[Attr.ink] as? Ink)
+    s += " " + color(ink)
     if let w = a[Attr.strokeToFontSize] as? Double { s += " stroke \(Self.n(w))" }
     if let o = a[kCTBaselineOffsetAttributeName] as? CGFloat, o != 0 { s += " shift \(Self.n(o))" }
     if let c = a[Attr.highlight] as? Ink { s += " highlight \(color(c))" }

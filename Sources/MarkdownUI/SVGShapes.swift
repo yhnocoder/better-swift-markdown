@@ -11,21 +11,21 @@ enum SVGShapes {
 
   /// draws shapes and texts whose units are `scale` points each (a formula: an em of its font size)
   static func draw(
-    _ shapes: [MDPath], _ texts: [MDGlyphText], _ ctx: CGContext, scale: CGFloat, ink: MDColor, theme: MarkdownTheme,
-    textFont: [String]? = nil
+    _ shapes: [MDPath], _ texts: [MDGlyphText], _ ctx: CGContext, scale: CGFloat, ink: Ink, _ inks: InkColors,
+    textFont: [String]
   ) {
     for p in shapes {
       let cg = path(p.data)
       ctx.saveGState()
       ctx.scaleBy(x: scale, y: scale)
       ctx.concatenate(p.transform)
-      if let fill = color(p.fill, ink, theme) {
-        ctx.setFillColor(fill.cg)
+      if let fill = self.ink(p.fill, around: ink, inks.palette) {
+        ctx.setFillColor(inks.cg(fill))
         ctx.addPath(cg)
         ctx.fillPath()
       }
-      if let stroke = color(p.stroke, ink, theme), p.strokeWidth > 0 {
-        ctx.setStrokeColor(stroke.cg)
+      if let stroke = self.ink(p.stroke, around: ink, inks.palette), p.strokeWidth > 0 {
+        ctx.setStrokeColor(inks.cg(stroke))
         // the width is in the path's own units, which the context's transform already maps
         ctx.setLineWidth(p.strokeWidth)
         ctx.addPath(cg)
@@ -35,13 +35,13 @@ enum SVGShapes {
     }
     // texts at their real size, not drawn tiny under a scaled context
     for t in texts {
-      guard let c = color(t.fill, ink, theme) else { continue }
-      let font = FontBook.font(textFont ?? theme.fonts.body, size: CGFloat(t.size) * scale, weight: t.bold ? 600 : 400)
+      guard let c = self.ink(t.fill, around: ink, inks.palette) else { continue }
+      let font = FontBook.font(textFont, size: CGFloat(t.size) * scale, weight: t.bold ? 600 : 400)
       let attr = NSAttributedString(
         string: t.text,
         attributes: [
           NSAttributedString.Key(kCTFontAttributeName as String): font,
-          NSAttributedString.Key(kCTForegroundColorAttributeName as String): c.cg,
+          NSAttributedString.Key(kCTForegroundColorAttributeName as String): inks.cg(c),
         ])
       let line = CTLineCreateWithAttributedString(attr)
       let w = t.anchor == 0 ? 0 : CGFloat(CTLineGetTypographicBounds(line, nil, nil, nil)) * CGFloat(t.anchor)
@@ -53,30 +53,12 @@ enum SVGShapes {
     }
   }
 
-  static func color(_ p: MDPath.Paint, _ ink: MDColor, _ theme: MarkdownTheme) -> MDColor? {
+  private static func ink(_ p: MDPath.Paint, around: Ink, _ palette: MarkdownPalette) -> Ink? {
     switch p {
-    case .none: return nil
-    case .ink: return ink
-    case .color(let c): return c
-    case .role(let role):
-      guard let d = theme.diagrams else { return ink }
-      switch role {
-      case "background", "bg": return d.background
-      case "fg": return d.foreground
-      case "surfaceAlt": return d.surfaceAlt
-      case "foreground": return d.foreground
-      case "muted": return d.muted
-      case "line": return d.line
-      case "surface": return d.surface
-      case "surface-alt": return d.surfaceAlt
-      case "border": return d.border
-      case "accent": return d.accent
-      default:
-        if role.hasPrefix("series-"), let n = Int(role.dropFirst(7)), n >= 1, n <= d.series.count {
-          return d.series[n - 1]
-        }
-        return ink
-      }
+    case .none: nil
+    case .ink: around
+    case .color(let c): Ink(.fixed(c))
+    case .role(let role): palette.diagrams?.color(role).map { Ink(.fixed($0)) } ?? around
     }
   }
 
@@ -286,6 +268,24 @@ enum SVGShapes {
         return nil
       }
       return CGFloat(v)
+    }
+  }
+}
+
+extension MarkdownTheme.DiagramColors {
+  fileprivate func color(_ role: String) -> MDColor? {
+    switch role {
+    case "background", "bg": return background
+    case "fg", "foreground": return foreground
+    case "muted": return muted
+    case "line": return line
+    case "surface": return surface
+    case "surfaceAlt", "surface-alt": return surfaceAlt
+    case "border": return border
+    case "accent": return accent
+    default:
+      guard role.hasPrefix("series-"), let n = Int(role.dropFirst(7)), n >= 1, n <= series.count else { return nil }
+      return series[n - 1]
     }
   }
 }

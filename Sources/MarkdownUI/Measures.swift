@@ -11,6 +11,25 @@ public struct MarkdownDrawnRef: Sendable, Equatable {
 }
 
 extension MarkdownLayout {
+  public var drawnRefs: [MarkdownDrawnRef] { laid.drawnRefs }
+
+  /// The task items' checkboxes, in the order of their tasks in the source (SourceOps.toggleTask's nth)
+  public var taskBoxes: [CGRect] { laid.taskBoxes }
+
+  /// Where the first character that is not white space starts: its line's left at its offset, and the top of its font's
+  /// ascent above the baseline (a text range's box on the page); nil when there is no text
+  public var firstGlyph: CGPoint? { laid.firstGlyph }
+
+  /// How far right its widest line of text reaches, list indents included, trailing spaces left out: laid out with no
+  /// width, as wide as it is (max-content, before `make` rounds it up); laid out 1 point wide, its longest unbreakable
+  /// run (min-content)
+  public var widestLine: CGFloat { laid.widestLine }
+
+  /// How far down the first line of text reaches from the top (its line box's bottom), nil when there is no text
+  public var firstLineBottom: CGFloat? { laid.firstLineBottom }
+}
+
+extension LaidItems {
   /// every item, those inside clips too, in drawing order
   fileprivate func each(_ f: (Item) -> Void) {
     func walk(_ list: [Item]) {
@@ -21,7 +40,7 @@ extension MarkdownLayout {
     walk(items)
   }
 
-  public var drawnRefs: [MarkdownDrawnRef] {
+  var drawnRefs: [MarkdownDrawnRef] {
     var out: [MarkdownDrawnRef] = []
     each { it in
       guard case .ref(let b, let o) = it, b.found else { return }
@@ -33,16 +52,13 @@ extension MarkdownLayout {
     return out
   }
 
-  /// The task items' checkboxes, in the order of their tasks in the source (SourceOps.toggleTask's nth)
-  public var taskBoxes: [CGRect] {
+  var taskBoxes: [CGRect] {
     var out: [CGRect] = []
     each { it in if case .checkbox(let r, _, _) = it { out.append(r) } }
     return out
   }
 
-  /// Where the first character that is not white space starts: its line's left at its offset, and the top of its font's
-  /// ascent above the baseline (a text range's box on the page); nil when there is no text
-  public var firstGlyph: CGPoint? {
+  var firstGlyph: CGPoint? {
     var found: CGPoint?
     each { it in
       guard found == nil, case .text(let t) = it else { return }
@@ -72,10 +88,7 @@ extension MarkdownLayout {
     return found
   }
 
-  /// How far right its widest line of text reaches, list indents included, trailing spaces left out: laid out with no
-  /// width, as wide as it is (max-content, before `make` rounds it up); laid out 1 point wide, its longest unbreakable
-  /// run (min-content)
-  public var widestLine: CGFloat {
+  var widestLine: CGFloat {
     var w: CGFloat = 0
     each { it in
       guard case .text(let t) = it else { return }
@@ -84,8 +97,7 @@ extension MarkdownLayout {
     return w
   }
 
-  /// How far down the first line of text reaches from the top (its line box's bottom), nil when there is no text
-  public var firstLineBottom: CGFloat? {
+  var firstLineBottom: CGFloat? {
     var found: CGFloat?
     each { it in
       guard found == nil, case .text(let t) = it, let l = t.lines.first else { return }
@@ -98,7 +110,7 @@ extension MarkdownLayout {
 extension BlockLayout {
   public var drawnRefs: [MarkdownDrawnRef] {
     zip(pieces, tops).flatMap { p, y in
-      p.layout.drawnRefs.map { r in
+      p.laid.drawnRefs.map { r in
         var r = r
         r.rect = r.rect.offsetBy(dx: 0, dy: y)
         return r
@@ -107,7 +119,7 @@ extension BlockLayout {
   }
 
   public var taskBoxes: [CGRect] {
-    zip(pieces, tops).flatMap { p, y in p.layout.taskBoxes.map { $0.offsetBy(dx: 0, dy: y) } }
+    zip(pieces, tops).flatMap { p, y in p.laid.taskBoxes.map { $0.offsetBy(dx: 0, dy: y) } }
   }
 
   /// The nth task whose checkbox is at a point (a press's slop round it, as the drawn picture's hit)
@@ -117,7 +129,7 @@ extension BlockLayout {
 
   public var firstGlyph: CGPoint? {
     for (p, y) in zip(pieces, tops) {
-      if let g = p.layout.firstGlyph { return CGPoint(x: g.x, y: g.y + y) }
+      if let g = p.laid.firstGlyph { return CGPoint(x: g.x, y: g.y + y) }
     }
     return nil
   }
@@ -128,7 +140,7 @@ extension BlockLayout {
       let (p, y) = pt
       return MarkdownBlockBox(
         index: i, source: document.blocks[i].range, frame: CGRect(x: 0, y: y, width: width, height: p.height),
-        firstLine: min(p.height, p.layout.firstLineBottom ?? p.height))
+        firstLine: min(p.height, p.laid.firstLineBottom ?? p.height))
     }
   }
 

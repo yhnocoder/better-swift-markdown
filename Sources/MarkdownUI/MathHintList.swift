@@ -131,7 +131,8 @@ final class MathHintList: NSView {
         ctx.clip(to: pv)
         ctx.translateBy(x: pv.midX - w / 2, y: pv.midY - CGFloat(pic.height) * size * k / 2)
         ctx.scaleBy(x: k, y: k)
-        SVGShapes.draw(pic.paths, pic.texts, ctx, scale: size, ink: theme.colors.ink, theme: theme, textFont: nil)
+        SVGShapes.draw(
+          pic.paths, pic.texts, ctx, scale: size, ink: Ink(.ink), InkColors(theme.palette), textFont: theme.fonts.body)
         ctx.restoreGState()
       }
       // \name, what is typed of it in the accent, its tag chip (预设 the preamble, 本式 this formula); then what it is

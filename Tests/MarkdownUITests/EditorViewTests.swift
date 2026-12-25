@@ -66,6 +66,59 @@ import Testing
     #expect(a == b)
   }
 
+  private func pixels(of view: MarkdownEditorView, _ size: CGSize) -> [UInt8] {
+    bitmap(
+      { ctx in
+        NSGraphicsContext.current = NSGraphicsContext(cgContext: ctx, flipped: true)
+        view.draw(CGRect(origin: .zero, size: size))
+        NSGraphicsContext.current = nil
+      }, size, scale: 2)
+  }
+
+  @Test(arguments: [text, "- [x] done\n- [ ] open\n\n```swift\nlet a = 1\n```\n\n[[Plan]] and {words|note}\n\nEnd", ""])
+  func aRecolouredEditorDrawsLikeOneMadeInThatPalette(_ source: String) {
+    _ = testFonts
+    let light = testTheme
+    let dark = MarkdownTheme(typography: light.typography, palette: MarkdownTheme.sample(dark: true).palette)
+    #expect(light.palette != dark.palette)
+    func editor(_ theme: MarkdownTheme) -> MarkdownEditorView {
+      let view = MarkdownEditorView(
+        layout: BlockLayout(
+          MarkdownDocument(source), width: 320, theme: theme, layout: nil, resources: TestResources()))
+      view.placeholder = "Write something"
+      return view
+    }
+    let size = CGSize(width: 320, height: 400)
+    let recoloured = editor(light)
+    let made = editor(dark)
+    #expect(pixels(of: recoloured, size) != pixels(of: made, size))
+    let pieces = recoloured.core.layout.pieces.map(ObjectIdentifier.init)
+    recoloured.recolour(dark.palette)
+    #expect(recoloured.core.layout.pieces.map(ObjectIdentifier.init) == pieces)
+    #expect(pixels(of: recoloured, size) == pixels(of: made, size))
+  }
+
+  @Test func recolouringInSourceModeColoursTheNoteToo() {
+    _ = testFonts
+    let light = testTheme
+    let dark = MarkdownTheme(typography: light.typography, palette: MarkdownTheme.sample(dark: true).palette)
+    func editor(_ theme: MarkdownTheme) -> MarkdownEditorView {
+      MarkdownEditorView(
+        layout: BlockLayout(
+          MarkdownDocument(Self.text), width: 320, theme: theme, layout: nil, resources: TestResources()))
+    }
+    let size = CGSize(width: 320, height: 400)
+    let recoloured = editor(light)
+    let made = editor(dark)
+    recoloured.toggleSourceMode()
+    made.toggleSourceMode()
+    recoloured.recolour(dark.palette)
+    #expect(pixels(of: recoloured, size) == pixels(of: made, size))
+    recoloured.toggleSourceMode()
+    made.toggleSourceMode()
+    #expect(pixels(of: recoloured, size) == pixels(of: made, size))
+  }
+
   /// A key redraws only the rows of the block it changed (with the caret's old and new place), and what that redraw
   /// leaves on the old picture is the picture of the new text; a key that makes a block redraws all below it. In a
   /// paragraph, and in a line of a fence indented by 1–3 spaces, whose indent is not shown

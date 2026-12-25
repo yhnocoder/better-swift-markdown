@@ -7,18 +7,18 @@ import Foundation
 final class RefBox: @unchecked Sendable {
   enum Mark {
     case arrow
-    case warn
-    case seal(MarkdownSeal, CTLine, color: Ink, size: CGSize, outer: Outer?)
+    case warn(PaintedLine)
+    case seal(MarkdownSeal, PaintedLine, color: Ink, size: CGSize, outer: Outer?)
   }
   /// a two-part seal's first half: its letters in its colour, and how wide that half is
   struct Outer {
-    let line: CTLine
+    let line: PaintedLine
     let color: Ink
     let width: CGFloat
   }
   let mark: Mark
-  let title: CTLine?
-  let badge: CTLine?
+  let title: PaintedLine?
+  let badge: PaintedLine?
   let color: Ink
   let lineColor: Ink?
   /// its line turns solid in the link colour under the pointer (.md-ref:hover): a reference that finds its target
@@ -56,25 +56,15 @@ final class RefBox: @unchecked Sendable {
       if let seal {
         let fs = size * 0.72
         let f = FontBook.font(typography.fonts.body, size: fs, weight: 600)
-        func letters(_ s: String, _ color: Ink) -> CTLine {
-          CTLineCreateWithAttributedString(
-            NSAttributedString(
-              string: s,
-              attributes: [
-                NSAttributedString.Key(kCTFontAttributeName as String): f,
-                NSAttributedString.Key(kCTForegroundColorFromContextAttributeName as String): true,
-                Attr.ink: color,
-              ]))
-        }
-        let l = letters(seal.text, Ink(.surface))
-        let tw = CGFloat(CTLineGetTypographicBounds(l, nil, nil, nil))
+        let l = PaintedLine(seal.text, font: f, ink: Ink(.surface))
+        let tw = l.width
         let h = 1.36 * fs
         let sc = Ink(.seal(seal.color))
         // two halves pad their letters 0.4em each and leave the box's own padding out (.md-seal.two > span)
         let outer = seal.outer.map { o in
           let oc = Ink(.seal(o.color))
-          let ol = letters(o.text, oc)
-          return Outer(line: ol, color: oc, width: CGFloat(CTLineGetTypographicBounds(ol, nil, nil, nil)) + 0.8 * fs)
+          let ol = PaintedLine(o.text, font: f, ink: oc)
+          return Outer(line: ol, color: oc, width: ol.width + 0.8 * fs)
         }
         let w = outer.map { $0.width + tw + 0.8 * fs } ?? max(h, tw + 2 * 0.34 * fs)
         mark = .seal(seal, l, color: sc, size: CGSize(width: w, height: h), outer: outer)
@@ -86,7 +76,7 @@ final class RefBox: @unchecked Sendable {
       if place {
         color = Ink(.warn)
         line = Ink(.warn).alpha(0.45)
-        mark = .warn
+        mark = .warn(PaintedLine("⚠", font: nil, ink: color.alpha(0.9)))
       } else {
         color = Ink(.ink3)
         line = Ink(.hair)
@@ -104,41 +94,27 @@ final class RefBox: @unchecked Sendable {
     if case .broken(true, _, _) = hit { badgeStruck = true } else { badgeStruck = false }
     self.mark = mark
     let font = FontBook.font(style.families, size: size, weight: style.weight, italic: style.italic)
-    let attrs: [NSAttributedString.Key: Any] = [
-      NSAttributedString.Key(kCTFontAttributeName as String): font,
-      NSAttributedString.Key(kCTForegroundColorFromContextAttributeName as String): true,
-      Attr.ink: color,
-    ]
     let alone = {
       if case .seal(let s, _, _, _, _) = mark { return s.alone }
       return false
     }()
-    title = alone ? nil : CTLineCreateWithAttributedString(NSAttributedString(string: text, attributes: attrs))
+    title = alone ? nil : PaintedLine(text, font: font, ink: color)
     badge = badgeText.map { b in
       let f = FontBook.font(style.families, size: size * 0.74, weight: style.weight)
-      return CTLineCreateWithAttributedString(
-        NSAttributedString(
-          string: "· " + b,
-          attributes: [
-            NSAttributedString.Key(kCTFontAttributeName as String): f,
-            NSAttributedString.Key(kCTForegroundColorFromContextAttributeName as String): true,
-            Attr.ink: color.alpha(0.62),
-          ]))
+      return PaintedLine("· " + b, font: f, ink: color.alpha(0.62))
     }
     // margin 2, padding 1 (none around a lone seal), then the mark, the title, the badge
     let edge: CGFloat = alone ? 2 : 3
     var x = edge
     switch mark {
     case .arrow: x += 0.9 * size + 0.28 * size
-    case .warn:
-      let w = CTLineCreateWithAttributedString(NSAttributedString(string: "⚠ ", attributes: attrs))
-      x += CGFloat(CTLineGetTypographicBounds(w, nil, nil, nil))
+    case .warn: x += PaintedLine("⚠ ", font: font, ink: color).width
     case .seal(_, _, _, let s, _): x += s.width + (alone ? 0 : 0.4 * size)
     }
     titleX = x
-    if let t = title { x += CGFloat(CTLineGetTypographicBounds(t, nil, nil, nil)) }
+    if let t = title { x += t.width }
     badgeX = x + 4
-    if let b = badge { x += 4 + CGFloat(CTLineGetTypographicBounds(b, nil, nil, nil)) }
+    if let b = badge { x += 4 + b.width }
     width = x + edge
     let lh = 1.32 * size
     ascent = FontBook.baseline(font, lineHeight: lh)
@@ -175,15 +151,7 @@ final class RefBox: @unchecked Sendable {
       ctx.addLine(to: CGPoint(x: 11, y: 10))
       ctx.strokePath()
       ctx.restoreGState()
-    case .warn:
-      let f = CTLineCreateWithAttributedString(
-        NSAttributedString(
-          string: "⚠",
-          attributes: [
-            NSAttributedString.Key(kCTForegroundColorFromContextAttributeName as String): true,
-            Attr.ink: color.alpha(0.9),
-          ]))
-      line(f, CGPoint(x: o.x + edge, y: o.y), inks, ctx)
+    case .warn(let sign): sign.drawGlyphs(at: CGPoint(x: o.x + edge, y: o.y), inks, ctx)
     case .seal(_, let l, let c, let s, let outer):
       // raised .12em, centred on the cap height
       let r = CGRect(x: o.x + edge, y: o.y - 0.12 * size * 0.72 - s.height * 0.78, width: s.width, height: s.height)
@@ -214,41 +182,34 @@ final class RefBox: @unchecked Sendable {
       sealLetters(l, in: own, inks, ctx)
     }
     if let t = title {
-      line(t, CGPoint(x: o.x + titleX, y: o.y), inks, ctx)
+      t.drawGlyphs(at: CGPoint(x: o.x + titleX, y: o.y), inks, ctx)
       if let st = strike {
-        let w = CGFloat(CTLineGetTypographicBounds(t, nil, nil, nil))
         ctx.setStrokeColor(inks.cg(st))
         ctx.setLineWidth(1)
         let y = o.y - size * 0.28
         ctx.move(to: CGPoint(x: o.x + titleX, y: y))
-        ctx.addLine(to: CGPoint(x: o.x + titleX + w, y: y))
+        ctx.addLine(to: CGPoint(x: o.x + titleX + t.width, y: y))
         ctx.strokePath()
       }
     }
     if let b = badge {
-      line(b, CGPoint(x: o.x + badgeX, y: o.y), inks, ctx)
+      b.drawGlyphs(at: CGPoint(x: o.x + badgeX, y: o.y), inks, ctx)
       if badgeStruck {
-        let w = CGFloat(CTLineGetTypographicBounds(b, nil, nil, nil))
         ctx.setStrokeColor(inks.cg(color.alpha(0.62)))
         ctx.setLineWidth(1)
         let y = o.y - size * 0.74 * 0.28
         ctx.move(to: CGPoint(x: o.x + badgeX, y: y))
-        ctx.addLine(to: CGPoint(x: o.x + badgeX + w, y: y))
+        ctx.addLine(to: CGPoint(x: o.x + badgeX + b.width, y: y))
         ctx.strokePath()
       }
     }
   }
 
   /// a seal's letters centred in `r` on their cap height, a little low (.md-seal-t: trim to cap and alphabetic, .03em down)
-  private func sealLetters(_ l: CTLine, in r: CGRect, _ inks: InkColors, _ ctx: CGContext) {
-    let tw = CGFloat(CTLineGetTypographicBounds(l, nil, nil, nil))
+  private func sealLetters(_ l: PaintedLine, in r: CGRect, _ inks: InkColors, _ ctx: CGContext) {
     let font =
-      (CTRunGetAttributes((CTLineGetGlyphRuns(l) as! [CTRun])[0]) as NSDictionary)[kCTFontAttributeName] as! CTFont
+      (CTRunGetAttributes((CTLineGetGlyphRuns(l.line) as! [CTRun])[0]) as NSDictionary)[kCTFontAttributeName] as! CTFont
     let cap = CTFontGetCapHeight(font)
-    line(l, CGPoint(x: r.midX - tw / 2, y: r.midY + cap / 2 + 0.03 * fontSize * 0.72), inks, ctx)
-  }
-
-  private func line(_ l: CTLine, _ at: CGPoint, _ inks: InkColors, _ ctx: CGContext) {
-    drawLine(l, at: at, inks, ctx, slanted: false)
+    l.drawGlyphs(at: CGPoint(x: r.midX - l.width / 2, y: r.midY + cap / 2 + 0.03 * fontSize * 0.72), inks, ctx)
   }
 }

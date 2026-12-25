@@ -10,21 +10,14 @@ public final class MarkdownLayout: @unchecked Sendable {
   /// each top-level block's box, one to one with document.blocks
   public let blockFrames: [CGRect]
   /// the images to draw: where and how wide; the host decodes them for the scale it draws at
-  public let images: [MarkdownImageSlot]
-  let items: [Item]
+  public var images: [MarkdownImageSlot] { laid.images }
+  let laid: LaidItems
   let theme: MarkdownTheme
-  /// what text inside formulas is drawn with: what the typesetter measured it with
-  let mathTextFont: [String]?
 
-  init(
-    size: CGSize, blockFrames: [CGRect], images: [MarkdownImageSlot], items: [Item], theme: MarkdownTheme,
-    mathTextFont: [String]?
-  ) {
-    self.mathTextFont = mathTextFont
+  init(size: CGSize, blockFrames: [CGRect], laid: LaidItems, theme: MarkdownTheme) {
     self.size = size
     self.blockFrames = blockFrames
-    self.images = images
-    self.items = items
+    self.laid = laid
     self.theme = theme
   }
 
@@ -42,8 +35,7 @@ public final class MarkdownLayout: @unchecked Sendable {
       typography: theme.typography, resources: resources, info: layout, source: document.source, head: head)
     let unlimitedWidth: CGFloat = 100_000
     let layoutWidth = width ?? unlimitedWidth
-    var items: [Item] = []
-    var images: [MarkdownImageSlot] = []
+    var laid = LaidItems(mathTextFont: (resources.math as? JSEngines)?.textFont)
     var frames: [CGRect] = []
     var widest: CGFloat = 0
     var y: CGFloat = 0
@@ -52,17 +44,24 @@ public final class MarkdownLayout: @unchecked Sendable {
       if let p = prev { y += preparer.gaps.gap(after: p, before: b) }
       let rows = BlockRows(preparer.top(b), width: layoutWidth)
       let placed = PlacedRows(rows, at: y)
-      items += placed.items
-      images += placed.images
+      laid.items += placed.items
+      laid.images += placed.images
       frames.append(CGRect(x: 0, y: y, width: layoutWidth, height: placed.bottom - y))
       widest = max(widest, rows.widest)
       y = placed.bottom
       prev = b
     }
     return MarkdownLayout(
-      size: CGSize(width: width ?? ceil(widest), height: Self.roundedUp(y)), blockFrames: frames, images: images,
-      items: items, theme: theme, mathTextFont: (resources.math as? JSEngines)?.textFont)
+      size: CGSize(width: width ?? ceil(widest), height: Self.roundedUp(y)), blockFrames: frames, laid: laid,
+      theme: theme)
   }
+}
+
+struct LaidItems {
+  var items: [Item] = []
+  var images: [MarkdownImageSlot] = []
+  /// what text inside formulas is drawn with: what the typesetter measured it with
+  let mathTextFont: [String]?
 }
 
 /// Where a point lands
@@ -140,7 +139,8 @@ enum Item {
 /// A run of text set into lines
 final class TextBlock {
   struct Line {
-    let line: CTLine
+    let painted: PaintedLine
+    var line: CTLine { painted.line }
     /// where the line's baseline starts (y down)
     let origin: CGPoint
     /// the line box
