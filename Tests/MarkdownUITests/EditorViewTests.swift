@@ -98,6 +98,19 @@ import Testing
     #expect(pixels(of: recoloured, size) == pixels(of: made, size))
   }
 
+  @Test func recolouringLeavesTheScrollViewWhereItIs() {
+    let note = ScrolledNote(String(repeating: "text\n\n", count: 100), scrolledBy: 900)
+    let editor = note.view
+    editor.core.select(MDSelection(MarkdownEditing.end(of: editor.core.document)))
+    #expect(editor.core.caretRect!.minY > note.shown.maxY)
+    let shown = note.shown
+    var palette = editor.core.layout.palette
+    palette.colors.ink = palette.colors.ink3
+    editor.recolour(palette)
+    #expect(editor.core.layout.palette == palette)
+    #expect(note.shown == shown)
+  }
+
   @Test func recolouringInSourceModeColoursTheNoteToo() {
     _ = testFonts
     let light = testTheme

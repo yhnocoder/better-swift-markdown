@@ -347,6 +347,9 @@ public final class MarkdownEditorView: NSView {
         self?.changed()
       }
     }
+    c.onRecolour = { [weak self] in
+      MainActor.assumeIsolated { self?.restyleChrome() }
+    }
     c.onChange = { [weak self] source in
       MainActor.assumeIsolated {
         guard let self else { return }
@@ -361,7 +364,6 @@ public final class MarkdownEditorView: NSView {
   public func recolour(_ palette: MarkdownPalette) {
     sourceMode?.note.recolour(palette)
     core.recolour(palette)
-    needsDisplay = true
   }
 
   // MARK: source mode
