@@ -38,12 +38,12 @@ text 0,297.343,332,17.6 80.399 still 0..0
   map 0..1x1 0..1x1 0..1x1 0..1x1 0..1x1 0..1x1 0..1x1 0..1x1 0..1x1 0..1x1 0..1x1 0..1x1
   line 125.801,309.343 297.343 17.6 "\\frac{broken"
     12 80.399 JetBrainsMono-Regular 11 #625e56:1
-text 0,322.943,332,30.375 202.679 caret 416..434
+text 0,322.943,332,30.375 209.084 caret 416..434
   map 416..434x9
-  line 0,346.943 322.943 30.375 "Heading ￼"
-    8 101.768 PingFangSC-Semibold 24.3 #7a1f1b:1
-    1 100.911 PingFangSC-Semibold 24.3 #7a1f1b:1 atom 100.911 21.885 2.152 false
-math 101.89,346.943 26.244 3.845 0.916 0.834 5 #7a1f1b:1
+  line 0,345.943 322.943 30.375 "Heading ￼"
+    8 108.174 ShantellSansLight-Regular_SemiBold 24.3 #7a1f1b:1
+    1 100.911 ShantellSansLight-Regular_SemiBold 24.3 #7a1f1b:1 atom 100.911 21.885 2.152 false
+math 108.295,345.943 26.244 3.845 0.916 0.834 5 #7a1f1b:1
 ## math 332 plain
 widest 323.328
 size 332,353.32
