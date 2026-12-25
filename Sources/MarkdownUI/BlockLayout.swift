@@ -69,7 +69,12 @@ public final class BlockLayout: @unchecked Sendable {
 
   public private(set) var document: MarkdownDocument
   public let width: CGFloat
-  let theme: MarkdownTheme
+  private(set) var theme: MarkdownTheme
+  /// the colours it is drawn in: a new look or appearance with the same typography is only drawn again
+  public var palette: MarkdownPalette {
+    get { theme.palette }
+    set { theme.palette = newValue }
+  }
   public private(set) var info: MDLayoutInfo?
   let resources: MarkdownResources
   private(set) var pieces: [Piece] = []
@@ -289,25 +294,22 @@ public final class BlockLayout: @unchecked Sendable {
       let local = clip.offsetBy(dx: s, dy: -y)
       let slot = { (m: MarkdownImageSlot) in image(m.moved(by: y)) }
       let p = pieces[i].layout
+      let painter = LayoutPainter(typography: theme.typography, palette: palette, mathTextFont: p.mathTextFont)
       let scrolled = codeScrollX.isEmpty ? [] : scrolledCodes(p.items, shift: shifts[i])
       if scrolled.isEmpty {
-        p.draw(in: ctx, scale: scale, clip: local, image: slot)
+        painter.paint(p.items, in: ctx, clip: local, image: slot)
       } else {
         // the panels where they are, then each scrolled block's lines shifted inside its panel
-        let still = MarkdownLayout(
-          size: p.size, blockFrames: p.blockFrames, images: p.images,
-          items: p.items.map { it in
-            if case .clip(let r, _) = it, scrolled.contains(where: { $0.box == r }) { return .clip(r, []) }
-            return it
-          }, theme: p.theme, mathTextFont: p.mathTextFont)
-        still.draw(in: ctx, scale: scale, clip: local, image: slot)
+        let still = p.items.map { it in
+          if case .clip(let r, _) = it, scrolled.contains(where: { $0.box == r }) { return Item.clip(r, []) }
+          return it
+        }
+        painter.paint(still, in: ctx, clip: local, image: slot)
         for c in scrolled where c.box.intersects(local) {
-          let lines = MarkdownLayout(
-            size: p.size, blockFrames: [], images: [], items: c.lines, theme: p.theme, mathTextFont: p.mathTextFont)
           ctx.saveGState()
           ctx.clip(to: c.box)
           ctx.translateBy(x: -c.x, y: 0)
-          lines.draw(in: ctx, scale: scale, clip: local.intersection(c.box).offsetBy(dx: c.x, dy: 0), image: slot)
+          painter.paint(c.lines, in: ctx, clip: local.intersection(c.box).offsetBy(dx: c.x, dy: 0), image: slot)
           ctx.restoreGState()
         }
       }
@@ -335,7 +337,7 @@ public final class BlockLayout: @unchecked Sendable {
     func find(_ items: [Item]) -> CGRect? {
       for it in items {
         switch it {
-        case .fill(let r, _, let c) where c == color && r.contains(local): return r
+        case .fill(let r, _, let c) where palette.color(c) == color && r.contains(local): return r
         case .clip(_, let inner): if let r = find(inner) { return r }
         default: continue
         }
@@ -353,7 +355,7 @@ public final class BlockLayout: @unchecked Sendable {
   // MARK: laying out
 
   private func lay(_ b: MDBlock, from counters: Counters, document: MarkdownDocument) -> Piece {
-    var lb = LayoutBuilder(theme: theme, resources: resources, info: info, width: width)
+    var lb = LayoutBuilder(typography: theme.typography, resources: resources, info: info, width: width)
     lb.memo = memo
     lb.setSource(document.source)
     // the caret opens constructs only in its own block
@@ -390,7 +392,7 @@ public final class BlockLayout: @unchecked Sendable {
 
   /// Every piece's top: the gaps between neighbours as `LayoutBuilder.stack` puts them
   func restack() {
-    let gaps = LayoutBuilder(theme: theme, resources: resources, info: info, width: width)
+    let gaps = LayoutBuilder(typography: theme.typography, resources: resources, info: info, width: width)
     var y: CGFloat = 0
     tops = []
     tops.reserveCapacity(pieces.count)

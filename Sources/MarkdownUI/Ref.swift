@@ -8,22 +8,22 @@ final class RefBox: @unchecked Sendable {
   enum Mark {
     case arrow
     case warn
-    case seal(MarkdownSeal, CTLine, color: MDColor, size: CGSize, outer: Outer?)
+    case seal(MarkdownSeal, CTLine, color: Ink, size: CGSize, outer: Outer?)
   }
   /// a two-part seal's first half: its letters in its colour, and how wide that half is
   struct Outer {
     let line: CTLine
-    let color: MDColor
+    let color: Ink
     let width: CGFloat
   }
   let mark: Mark
   let title: CTLine?
   let badge: CTLine?
-  let color: MDColor
-  let lineColor: MDColor?
+  let color: Ink
+  let lineColor: Ink?
   /// its line turns solid in the link colour under the pointer (.md-ref:hover): a reference that finds its target
   let solidOnHover: Bool
-  let strike: MDColor?
+  let strike: Ink?
   /// the badge struck through (the place it names is gone: .md-ref.gone > .bd)
   let badgeStruck: Bool
   let fontSize: CGFloat
@@ -33,23 +33,20 @@ final class RefBox: @unchecked Sendable {
   /// the x of the title and the badge inside the box, and the mark's width
   let titleX: CGFloat
   let badgeX: CGFloat
-  let surface: MDColor
   /// what it was written as, and whether it found what it names (a host takes a press on it: not .missing, not .gone)
   let label: String
   let target: String?
   let found: Bool
 
-  init(label: String, target: String? = nil, hit: MarkdownRefHit?, style: InlineStyle, theme: MarkdownTheme) {
+  init(label: String, target: String? = nil, hit: MarkdownRefHit?, style: InlineStyle, typography: MarkdownTypography) {
     self.label = label
     self.target = target
     if case .found = hit { found = true } else { found = false }
-    let c = theme.colors
     let size = style.size
     fontSize = size
-    surface = c.surface
-    var color = c.link
-    var line: MDColor? = c.link.alpha(0.34)
-    var strike: MDColor?
+    var color = Ink(.link)
+    var line: Ink? = Ink(.link).alpha(0.34)
+    var strike: Ink?
     var text = label
     var badgeText: String?
     var mark = Mark.arrow
@@ -58,23 +55,24 @@ final class RefBox: @unchecked Sendable {
       text = title
       if let seal {
         let fs = size * 0.72
-        let f = FontBook.font(theme.fonts.body, size: fs, weight: 600)
-        func letters(_ s: String, _ color: MDColor) -> CTLine {
+        let f = FontBook.font(typography.fonts.body, size: fs, weight: 600)
+        func letters(_ s: String, _ color: Ink) -> CTLine {
           CTLineCreateWithAttributedString(
             NSAttributedString(
               string: s,
               attributes: [
                 NSAttributedString.Key(kCTFontAttributeName as String): f,
-                NSAttributedString.Key(kCTForegroundColorAttributeName as String): color.cg,
+                NSAttributedString.Key(kCTForegroundColorFromContextAttributeName as String): true,
+                Attr.ink: color,
               ]))
         }
-        let l = letters(seal.text, c.surface)
+        let l = letters(seal.text, Ink(.surface))
         let tw = CGFloat(CTLineGetTypographicBounds(l, nil, nil, nil))
         let h = 1.36 * fs
-        let sc = theme.marks.seals[seal.color] ?? c.accent
+        let sc = Ink(.seal(seal.color))
         // two halves pad their letters 0.4em each and leave the box's own padding out (.md-seal.two > span)
         let outer = seal.outer.map { o in
-          let oc = theme.marks.seals[o.color] ?? c.accent
+          let oc = Ink(.seal(o.color))
           let ol = letters(o.text, oc)
           return Outer(line: ol, color: oc, width: CGFloat(CTLineGetTypographicBounds(ol, nil, nil, nil)) + 0.8 * fs)
         }
@@ -86,18 +84,18 @@ final class RefBox: @unchecked Sendable {
       text = title.isEmpty ? label : title
       badgeText = badge
       if place {
-        color = c.warn
-        line = c.warn.alpha(0.45)
+        color = Ink(.warn)
+        line = Ink(.warn).alpha(0.45)
         mark = .warn
       } else {
-        color = c.ink3
-        line = c.hair
-        strike = c.ink3.alpha(0.5)
+        color = Ink(.ink3)
+        line = Ink(.hair)
+        strike = Ink(.ink3).alpha(0.5)
       }
     case nil:
-      color = c.ink3
-      line = c.hair
-      strike = c.ink3.alpha(0.5)
+      color = Ink(.ink3)
+      line = Ink(.hair)
+      strike = Ink(.ink3).alpha(0.5)
     }
     self.color = color
     lineColor = line
@@ -108,7 +106,8 @@ final class RefBox: @unchecked Sendable {
     let font = FontBook.font(style.families, size: size, weight: style.weight, italic: style.italic)
     let attrs: [NSAttributedString.Key: Any] = [
       NSAttributedString.Key(kCTFontAttributeName as String): font,
-      NSAttributedString.Key(kCTForegroundColorAttributeName as String): color.cg,
+      NSAttributedString.Key(kCTForegroundColorFromContextAttributeName as String): true,
+      Attr.ink: color,
     ]
     let alone = {
       if case .seal(let s, _, _, _, _) = mark { return s.alone }
@@ -122,7 +121,8 @@ final class RefBox: @unchecked Sendable {
           string: "· " + b,
           attributes: [
             NSAttributedString.Key(kCTFontAttributeName as String): f,
-            NSAttributedString.Key(kCTForegroundColorAttributeName as String): color.alpha(0.62).cg,
+            NSAttributedString.Key(kCTForegroundColorFromContextAttributeName as String): true,
+            Attr.ink: color.alpha(0.62),
           ]))
     }
     // margin 2, padding 1 (none around a lone seal), then the mark, the title, the badge
@@ -146,14 +146,14 @@ final class RefBox: @unchecked Sendable {
   }
 
   /// draws the box with its baseline starting at `o`
-  func draw(at o: CGPoint, _ ctx: CGContext) {
+  func draw(at o: CGPoint, _ palette: MarkdownPalette, _ ctx: CGContext) {
     let alone = {
       if case .seal(let s, _, _, _, _) = mark { return s.alone }
       return false
     }()
     let edge: CGFloat = alone ? 2 : 3
     if let lc = lineColor {
-      ctx.setFillColor(lc.cg)
+      ctx.setFillColor(palette.cg(lc))
       ctx.fill(CGRect(x: o.x + 2, y: o.y + descent - 1, width: width - 4, height: 1))
     }
     let size = fontSize
@@ -164,7 +164,7 @@ final class RefBox: @unchecked Sendable {
       ctx.saveGState()
       ctx.translateBy(x: o.x + edge, y: o.y + 0.08 * size - 0.9 * size)
       ctx.scaleBy(x: s, y: s)
-      ctx.setStrokeColor(color.alpha(0.75).cg)
+      ctx.setStrokeColor(palette.cg(color.alpha(0.75)))
       ctx.setLineWidth(1.5)
       ctx.setLineCap(.round)
       ctx.setLineJoin(.round)
@@ -179,8 +179,11 @@ final class RefBox: @unchecked Sendable {
       let f = CTLineCreateWithAttributedString(
         NSAttributedString(
           string: "⚠",
-          attributes: [NSAttributedString.Key(kCTForegroundColorAttributeName as String): color.alpha(0.9).cg]))
-      line(f, CGPoint(x: o.x + edge, y: o.y), ctx)
+          attributes: [
+            NSAttributedString.Key(kCTForegroundColorFromContextAttributeName as String): true,
+            Attr.ink: color.alpha(0.9),
+          ]))
+      line(f, CGPoint(x: o.x + edge, y: o.y), palette, ctx)
     case .seal(_, let l, let c, let s, let outer):
       // raised .12em, centred on the cap height
       let r = CGRect(x: o.x + edge, y: o.y - 0.12 * size * 0.72 - s.height * 0.78, width: s.width, height: s.height)
@@ -192,29 +195,29 @@ final class RefBox: @unchecked Sendable {
         ctx.saveGState()
         ctx.addPath(rounded)
         ctx.clip()
-        ctx.setFillColor(ou.color.alpha(0.13).cg)
+        ctx.setFillColor(palette.cg(ou.color.alpha(0.13)))
         ctx.fill(r)
-        ctx.setStrokeColor(ou.color.cg)
+        ctx.setStrokeColor(palette.cg(ou.color))
         ctx.setLineWidth(2)
         ctx.addPath(rounded)
         ctx.strokePath()
         own = CGRect(x: r.minX + ou.width, y: r.minY, width: r.width - ou.width, height: r.height)
-        ctx.setFillColor(c.cg)
+        ctx.setFillColor(palette.cg(c))
         ctx.fill(own)
         ctx.restoreGState()
-        sealLetters(ou.line, in: CGRect(x: r.minX, y: r.minY, width: ou.width, height: r.height), ctx)
+        sealLetters(ou.line, in: CGRect(x: r.minX, y: r.minY, width: ou.width, height: r.height), palette, ctx)
       } else {
-        ctx.setFillColor(c.cg)
+        ctx.setFillColor(palette.cg(c))
         ctx.addPath(rounded)
         ctx.fillPath()
       }
-      sealLetters(l, in: own, ctx)
+      sealLetters(l, in: own, palette, ctx)
     }
     if let t = title {
-      line(t, CGPoint(x: o.x + titleX, y: o.y), ctx)
+      line(t, CGPoint(x: o.x + titleX, y: o.y), palette, ctx)
       if let st = strike {
         let w = CGFloat(CTLineGetTypographicBounds(t, nil, nil, nil))
-        ctx.setStrokeColor(st.cg)
+        ctx.setStrokeColor(palette.cg(st))
         ctx.setLineWidth(1)
         let y = o.y - size * 0.28
         ctx.move(to: CGPoint(x: o.x + titleX, y: y))
@@ -223,10 +226,10 @@ final class RefBox: @unchecked Sendable {
       }
     }
     if let b = badge {
-      line(b, CGPoint(x: o.x + badgeX, y: o.y), ctx)
+      line(b, CGPoint(x: o.x + badgeX, y: o.y), palette, ctx)
       if badgeStruck {
         let w = CGFloat(CTLineGetTypographicBounds(b, nil, nil, nil))
-        ctx.setStrokeColor(color.alpha(0.62).cg)
+        ctx.setStrokeColor(palette.cg(color.alpha(0.62)))
         ctx.setLineWidth(1)
         let y = o.y - size * 0.74 * 0.28
         ctx.move(to: CGPoint(x: o.x + badgeX, y: y))
@@ -237,19 +240,15 @@ final class RefBox: @unchecked Sendable {
   }
 
   /// a seal's letters centred in `r` on their cap height, a little low (.md-seal-t: trim to cap and alphabetic, .03em down)
-  private func sealLetters(_ l: CTLine, in r: CGRect, _ ctx: CGContext) {
+  private func sealLetters(_ l: CTLine, in r: CGRect, _ palette: MarkdownPalette, _ ctx: CGContext) {
     let tw = CGFloat(CTLineGetTypographicBounds(l, nil, nil, nil))
     let font =
       (CTRunGetAttributes((CTLineGetGlyphRuns(l) as! [CTRun])[0]) as NSDictionary)[kCTFontAttributeName] as! CTFont
     let cap = CTFontGetCapHeight(font)
-    line(l, CGPoint(x: r.midX - tw / 2, y: r.midY + cap / 2 + 0.03 * fontSize * 0.72), ctx)
+    line(l, CGPoint(x: r.midX - tw / 2, y: r.midY + cap / 2 + 0.03 * fontSize * 0.72), palette, ctx)
   }
 
-  private func line(_ l: CTLine, _ at: CGPoint, _ ctx: CGContext) {
-    ctx.saveGState()
-    ctx.textMatrix = CGAffineTransform(scaleX: 1, y: -1)
-    ctx.textPosition = at
-    CTLineDraw(l, ctx)
-    ctx.restoreGState()
+  private func line(_ l: CTLine, _ at: CGPoint, _ palette: MarkdownPalette, _ ctx: CGContext) {
+    drawLine(l, at: at, palette, ctx, slanted: false)
   }
 }

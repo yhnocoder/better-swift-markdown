@@ -104,6 +104,7 @@ import UniformTypeIdentifiers
     for (width, look, info) in cases {
       let l = MarkdownLayout.make(doc, width: width, theme: look.theme, layout: info, resources: resources)
       let name = "\(d.name) \(width.map { String(Int($0)) } ?? "natural") \(look.rawValue)"
+      dump.theme = look.theme
       dump.section(name)
       dump.add("widest \(BaselineDump.n(l.widestLine))")
       dump.layout(l, runs: width == 332)
@@ -112,6 +113,33 @@ import UniformTypeIdentifiers
       }
     }
     try check(dump, d.name)
+  }
+
+  /// Another palette only draws: the picture is that of the text laid out afresh in the two together
+  @Test(arguments: BaselineDocument.all) func recoloured(_ d: BaselineDocument) throws {
+    _ = testFonts
+    let math = try #require(engines)
+    let resources = BaselineResources(math: math)
+    let doc = MarkdownDocument(d.source)
+    let look = BaselineLook.full.theme
+    let dark = MarkdownTheme(typography: look.typography, palette: MarkdownTheme.sample(dark: true).palette)
+    func draw(_ size: CGSize, _ f: (CGContext) -> Void) -> [UInt8] {
+      let ctx = Self.context(size, scale: 1)
+      f(ctx)
+      return Self.bytes(ctx)
+    }
+    let fresh = MarkdownLayout.make(doc, width: 332, theme: dark, layout: d.info, resources: resources)
+    let clip = CGRect(origin: .zero, size: fresh.size)
+    let want = draw(fresh.size) { fresh.draw(in: $0, scale: 1, clip: clip) { _ in nil } }
+    let laid = MarkdownLayout.make(doc, width: 332, theme: look, layout: d.info, resources: resources)
+    #expect(laid.blockFrames == fresh.blockFrames)
+    #expect(draw(laid.size) { laid.draw(in: $0, scale: 1, clip: clip, palette: dark.palette) { _ in nil } } == want)
+    let a = BlockLayout(doc, width: 332, theme: look, layout: d.info, resources: resources)
+    let b = BlockLayout(doc, width: 332, theme: dark, layout: d.info, resources: resources)
+    a.palette = dark.palette
+    #expect(
+      draw(a.size) { a.draw(in: $0, scale: 1, clip: clip) { _ in nil } }
+        == draw(b.size) { b.draw(in: $0, scale: 1, clip: clip) { _ in nil } })
   }
 
   @Test(arguments: BaselineDocument.all) func geometry(_ d: BaselineDocument) throws {

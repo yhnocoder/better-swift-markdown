@@ -88,7 +88,9 @@ editor.delegate = self   // MarkdownEditorDelegate: the text as edited, size cha
   (`MarkdownAssets.engines()`) run MathJax and Mermaid in JavaScriptCore; a host that leaves them out gets formulas and
   diagrams as their source.
 - **`MarkdownTheme`**: colours, fonts, sizes and spacing, one value per CSS variable of the web editor's stylesheet.
-  `MarkdownTheme.sample(dark:)` is a look to start from.
+  `MarkdownTheme.sample(dark:)` is a look to start from. It has two parts: `typography` (`MarkdownTypography`) decides
+  the layout, `palette` (`MarkdownPalette`) only the colours. When the system's appearance switches,
+  `editor.recolour(palette)` or `layout.palette = palette` draws the same layout in other colours.
 - **Fonts**: the font families a theme names come from the system, or from the host's own files: set
   `MarkdownAssets.fontFolder` and `MarkdownAssets.fontFiles` before the first layout, and each family is registered
   the first time it is drawn with.

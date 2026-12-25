@@ -290,7 +290,7 @@ extension BlockLayout {
           var x0 = CGFloat.infinity
           var x1 = -CGFloat.infinity
           for run in CTLineGetGlyphRuns(l.line) as! [CTRun] {
-            guard (CTRunGetAttributes(run) as NSDictionary)[Attr.underline] is MDColor else { continue }
+            guard (CTRunGetAttributes(run) as NSDictionary)[Attr.underline] is Ink else { continue }
             let r = CTRunGetStringRange(run)
             let s = max(r.location, ja)
             let e = min(r.location + r.length, jb)

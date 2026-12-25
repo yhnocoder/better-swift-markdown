@@ -39,7 +39,7 @@ public final class MarkdownLayout: @unchecked Sendable {
     _ document: MarkdownDocument, width: CGFloat?, theme: MarkdownTheme, layout: MDLayoutInfo?,
     resources: MarkdownResources, head: Int? = nil
   ) -> MarkdownLayout {
-    var b = LayoutBuilder(theme: theme, resources: resources, info: layout, width: width ?? 100_000)
+    var b = LayoutBuilder(typography: theme.typography, resources: resources, info: layout, width: width ?? 100_000)
     b.head = head
     b.setSource(document.source)
     let frames = b.top(document.blocks)
@@ -78,13 +78,13 @@ public struct MarkdownImageSlot: Sendable, Hashable {
 /// What layout makes: things to draw, in order
 enum Item {
   case text(TextBlock)
-  case fill(CGRect, radius: CGFloat, MDColor)
+  case fill(CGRect, radius: CGFloat, Ink)
   /// a rounded frame or a line (rect of zero height or width) stroked at `width`
-  case stroke(CGRect, radius: CGFloat, MDColor, width: CGFloat)
-  case line(CGPoint, CGPoint, MDColor, width: CGFloat)
+  case stroke(CGRect, radius: CGFloat, Ink, width: CGFloat)
+  case line(CGPoint, CGPoint, Ink, width: CGFloat)
   case checkbox(CGRect, checked: Bool, radius: CGFloat)
   /// a table header row's background, with the frame's rounded top corners
-  case header(CGRect, radius: CGFloat, MDColor)
+  case header(CGRect, radius: CGFloat, Ink)
   /// items drawn clipped to a rect (a code block or table wider than the body)
   case clip(CGRect, [Item])
   case image(MarkdownImageSlot)
@@ -97,8 +97,8 @@ enum Item {
   /// a [[reference]], its baseline starting at the point
   case ref(RefBox, CGPoint)
   /// a list bullet: 0 a disc, 1 a ring, 2 a square
-  case bullet(CGRect, Int, MDColor)
-  case math(MathPicture, size: CGFloat, origin: CGPoint, color: MDColor)
+  case bullet(CGRect, Int, Ink)
+  case math(MathPicture, size: CGFloat, origin: CGPoint, color: Ink)
 
   var bounds: CGRect {
     switch self {
@@ -178,7 +178,7 @@ final class LayoutMemo: @unchecked Sendable {
 }
 
 struct LayoutBuilder {
-  let theme: MarkdownTheme
+  let typography: MarkdownTypography
   let resources: MarkdownResources
   let info: MDLayoutInfo?
   let width: CGFloat
@@ -196,10 +196,10 @@ struct LayoutBuilder {
   var head: Int?
   /// what the Note's layouts remember between them (the last diagram that drew, by where its block starts)
   var memo: LayoutMemo?
-  var m: MarkdownTheme.Metrics { theme.metrics }
+  var m: MarkdownTheme.Metrics { typography.metrics }
 
-  init(theme: MarkdownTheme, resources: MarkdownResources, info: MDLayoutInfo?, width: CGFloat) {
-    self.theme = theme
+  init(typography: MarkdownTypography, resources: MarkdownResources, info: MDLayoutInfo?, width: CGFloat) {
+    self.typography = typography
     self.resources = resources
     self.info = info
     self.width = width
@@ -207,7 +207,7 @@ struct LayoutBuilder {
 
   var bodyStyle: InlineStyle {
     InlineStyle(
-      families: theme.fonts.body, size: m.em(1), weight: m.bodyWeight, color: theme.colors.ink,
+      families: typography.fonts.body, size: m.em(1), weight: m.bodyWeight, color: Ink(.ink),
       kern: CGFloat(m.tracking))
   }
 
@@ -302,25 +302,25 @@ struct LayoutBuilder {
       guard let t = b.inlineText else { return y }
       let l = min(5, max(0, level - 1))
       var s = style
-      s.families = theme.fonts.headings[min(l, theme.fonts.headings.count - 1)]
+      s.families = typography.fonts.headings[min(l, typography.fonts.headings.count - 1)]
       s.size = m.em(m.headingSizes[l])
       s.weight = m.headingWeight
       if l == 0 { s.kern = s.size * CGFloat(m.h1Tracking) }
-      if let c = theme.colors.heading { s.color = c }
+      s.color = Ink(.heading(style.color.role), alpha: style.color.alpha)
       return paragraph(
         t, b.inlines, x: x, width: width, y: y, style: s, lineHeight: CGFloat(m.headingLineHeights[l]),
         center: m.center && nesting == 0
       )
     case .quote(let children):
       var s = style
-      s.color = theme.colors.ink2
+      s.color = Ink(.ink2)
       // the bar is the quote's left border; its padding comes after it
       let bar = CGFloat(m.quoteBar)
       let pad = CGFloat(m.quotePadding) + bar
       nesting += 1
       let (_, end) = stack(children, x: x + pad, width: width - pad, y: y, style: s)
       nesting -= 1
-      items.append(.fill(CGRect(x: x, y: y, width: bar, height: end - y), radius: 0, theme.colors.hair))
+      items.append(.fill(CGRect(x: x, y: y, width: bar, height: end - y), radius: 0, Ink(.hair)))
       return end
     case .list(let list):
       return self.list(list, x: x, width: width, y: y, style: style)
@@ -342,14 +342,14 @@ struct LayoutBuilder {
     case .table(let t):
       return table(t, x: x, width: width, y: y, style: style)
     case .rule:
-      items.append(.fill(CGRect(x: x, y: y, width: width, height: 1), radius: 0, theme.colors.hair))
+      items.append(.fill(CGRect(x: x, y: y, width: width, height: 1), radius: 0, Ink(.hair)))
       return y + 1
     case .html:
       // shown as its source: faint, in the code font
       var s = style
-      s.families = theme.fonts.mono
+      s.families = typography.fonts.mono
       s.size = m.em(m.htmlSize)
-      s.color = theme.colors.ink3
+      s.color = Ink(.ink3)
       let text = MDText(string: sourceText(b.range), offsets: Array(b.range.lowerBound...b.range.upperBound))
       return paragraph(text, [], x: x, width: width, y: y, style: s, lineHeight: CGFloat(m.lineHeight))
     }
@@ -376,7 +376,7 @@ struct LayoutBuilder {
     _ text: MDText, _ inlines: [MDInline], x: CGFloat, width: CGFloat, y: CGFloat, style: InlineStyle,
     lineHeight: CGFloat, center: Bool = false
   ) -> CGFloat {
-    var ib = InlineBuilder(theme: theme, resources: resources, imageCounts: imageCounts, bodyWidth: width)
+    var ib = InlineBuilder(typography: typography, resources: resources, imageCounts: imageCounts, bodyWidth: width)
     ib.head = head
     let d = ib.build(text, inlines, style)
     imageCounts = ib.imageCounts
@@ -474,8 +474,8 @@ struct LayoutBuilder {
         let x = l.origin.x + CTLineGetOffsetForStringIndex(l.line, at, nil)
         switch a.content {
         case .math(let pic, let size):
-          let color = (attrs[kCTForegroundColorAttributeName] as! CGColor)
-          items.append(.math(pic, size: size, origin: CGPoint(x: x, y: l.origin.y), color: Self.mdColor(color)))
+          let color = attrs[Attr.ink] as? Ink ?? Ink(.ink)
+          items.append(.math(pic, size: size, origin: CGPoint(x: x, y: l.origin.y), color: color))
         case .image(let src, let nth, let figure, let broken, let frame, let loops):
           // the box is centred on the baseline less half an x-height (vertical-align: middle)
           let mid = (a.ascent - a.descent) / 2
@@ -501,12 +501,6 @@ struct LayoutBuilder {
         }
       }
     }
-  }
-
-  static func mdColor(_ c: CGColor) -> MDColor {
-    let s = c.converted(to: CGColorSpace(name: CGColorSpace.sRGB)!, intent: .defaultIntent, options: nil) ?? c
-    let k = s.components ?? [0, 0, 0, 1]
-    return k.count >= 4 ? MDColor(k[0], k[1], k[2], k[3]) : MDColor(k[0], k[0], k[0], k.count > 1 ? k[1] : 1)
   }
 
   // MARK: lists
@@ -559,8 +553,8 @@ struct LayoutBuilder {
             radius: CGFloat(m.taskBoxRadius)))
         taskIndex += 1
         if checked {
-          s.color = theme.colors.ink3
-          s.strike = theme.colors.ink3.alpha(0.6)
+          s.color = Ink(.ink3)
+          s.strike = Ink(.ink3).alpha(0.6)
         }
         let tx = cx + box + CGFloat(m.taskGap)
         let (_, end) = stack(item.children, x: tx, width: width - (tx - x), y: y, style: s)
@@ -573,9 +567,9 @@ struct LayoutBuilder {
       // item, its top 3(a − a·2/3)/2 below the ascent's)
       if case .ordered(let start, _) = list.marker {
         var ms = style
-        ms.color = theme.colors.ink3
+        ms.color = Ink(.ink3)
         let label = "\(start + i). "
-        var mb = InlineBuilder(theme: theme, resources: resources, imageCounts: [:], bodyWidth: width)
+        var mb = InlineBuilder(typography: typography, resources: resources, imageCounts: [:], bodyWidth: width)
         let d = mb.build(
           MDText(string: label, offsets: Array(repeating: item.markerRange.lowerBound, count: label.utf16.count + 1)),
           [], ms)
@@ -597,7 +591,7 @@ struct LayoutBuilder {
         let r = CGRect(
           x: cx - CGFloat(a * 2 / 3 + 7), y: base - CGFloat(a) + CGFloat(3 * (a - a * 2 / 3) / 2), width: dia,
           height: dia)
-        items.append(.bullet(r, depth % 3, theme.colors.ink3))
+        items.append(.bullet(r, depth % 3, Ink(.ink3)))
       }
       var end = y
       var prev: MDBlock?
@@ -639,27 +633,17 @@ struct LayoutBuilder {
     let lines = text.components(separatedBy: "\n")
     let tokens = language.flatMap { resources.highlight(lines: lines, language: $0) }
     // code blocks keep the code font's ligatures, as the page's code editor draws them (prose turns them off)
-    var style = InlineStyle(
-      families: theme.fonts.mono, size: CGFloat(m.codeSize), weight: 400, color: theme.code.plain, mono: true,
+    let style = InlineStyle(
+      families: typography.fonts.mono, size: CGFloat(m.codeSize), weight: 400, color: Ink(.code(nil)), mono: true,
       ligatures: true)
-    let italic = FontBook.font(theme.fonts.mono, size: CGFloat(m.codeSize), weight: 400, italic: true, ligatures: true)
-    let keyword = theme.code.keywordWeight.map {
-      FontBook.font(theme.fonts.mono, size: CGFloat(m.codeSize), weight: $0, ligatures: true)
+    let italic = FontBook.font(
+      typography.fonts.mono, size: CGFloat(m.codeSize), weight: 400, italic: true, ligatures: true)
+    let keyword = typography.keywordWeight.map {
+      FontBook.font(typography.fonts.mono, size: CGFloat(m.codeSize), weight: $0, ligatures: true)
     }
     let lh = CGFloat(m.codeLineHeight)
     // laid out as code is (CodeLines): tabs to their stops, a wrapped line cut where its characters reach the width
-    let regular = FontBook.font(theme.fonts.mono, size: CGFloat(m.codeSize), weight: 400, ligatures: true)
-    // and coloured as code is (CodeDraw): each kind's colour, keywords' weight, comments' italic
-    let kinds = MarkdownTokenKind.allCases
-    let codeStyle = CodeStyle(
-      font: CodeFont(regular), ink: theme.code.plain.cg,
-      runs: kinds.map { k in
-        theme.code.kinds[k].map { c in
-          CodeStyle.Run(
-            color: c.cg,
-            font: k == .keyword || k == .operator ? keyword : k == .comment && theme.code.italicComments ? italic : nil)
-        }
-      })
+    let regular = FontBook.font(typography.fonts.mono, size: CGFloat(m.codeSize), weight: 400, ligatures: true)
     let cm = CodeLineMetrics(
       row: lh, fold: 0, padLeft: 0, numberGap: 0, padRight: 0, charWidth: CodeDraw.width("0", CodeFont(regular)),
       font: CodeFont(regular))
@@ -698,16 +682,26 @@ struct LayoutBuilder {
       column[su] = toSource.count
       let attr = NSMutableAttributedString(
         string: shown,
-        attributes: InlineBuilder(theme: theme, resources: resources, imageCounts: [:], bodyWidth: width).attributes(
-          style))
-      // the tokens at the columns shown (a tab is its spaces)
-      let runs = (tokens?[safe: i] ?? []).compactMap { t -> CodeRun? in
-        guard let k = MarkdownTokenKind(rawValue: t.style), theme.code.kinds[k] != nil,
-          t.columns.upperBound < column.count
-        else { return nil }
-        return CodeRun(columns: column[t.columns.lowerBound]..<column[t.columns.upperBound], style: t.style)
+        attributes: InlineBuilder(typography: typography, resources: resources, imageCounts: [:], bodyWidth: width)
+          .attributes(
+            style))
+      // the tokens at the columns shown (a tab is its spaces): each kind's colour, keywords' weight, comments' italic
+      for t in tokens?[safe: i] ?? [] {
+        guard let kind = MarkdownTokenKind(rawValue: t.style), t.columns.upperBound < column.count else { continue }
+        let from = column[t.columns.lowerBound]
+        let range = NSRange(location: from, length: column[t.columns.upperBound] - from)
+        guard range.length > 0 else { continue }
+        attr.addAttribute(Attr.ink, value: Ink(.code(kind)), range: range)
+        let font: CTFont? =
+          switch kind {
+          case .keyword, .operator: keyword
+          case .comment: typography.italicComments ? italic : nil
+          default: nil
+          }
+        if let font {
+          attr.addAttribute(NSAttributedString.Key(kCTFontAttributeName as String), value: font, range: range)
+        }
       }
-      CodeDraw.apply(runs, style: codeStyle, to: attr)
       var d = DisplayText()
       d.string = attr
       d.toSource = toSource
@@ -717,7 +711,6 @@ struct LayoutBuilder {
       if let code { d.startSource = i == 0 ? lineHead(at(0)) : code.offsets[first - 1] + 1 }
       unit += su + 1
       lineStart += su + 1
-      style.color = theme.code.plain
       // rows in UTF-16 units of what is shown, from CodeLines' cuts of its characters
       var breaks: [Int]?
       if wraps {
@@ -736,7 +729,7 @@ struct LayoutBuilder {
     }
     let h = yy + pv - y
     let box = CGRect(x: x, y: y, width: width, height: h)
-    items.append(.fill(box, radius: CGFloat(m.codeRadius), theme.colors.codeBlock))
+    items.append(.fill(box, radius: CGFloat(m.codeRadius), Ink(.codeBlock)))
     if !wraps {
       // Chrome counts the end padding into a scroller's width, so the longest line can scroll clear of the edge
       let right = inner.reduce(x) { r, it in
@@ -764,11 +757,11 @@ struct LayoutBuilder {
     let src = b.code?.string ?? sourceText(body)
     // pele's node corners: half the web page's --md-radius (markdown.css .mmd --pele-radius)
     let corner = m.radius / 2
-    var result = r.diagram(src, fonts: theme.fonts.body, maxWidth: nil, cornerRadius: corner)
+    var result = r.diagram(src, fonts: typography.fonts.body, maxWidth: nil, cornerRadius: corner)
     if case .ok(let w, _, _, _) = result, CGFloat(w) > width {
       let step = 40
       result = r.diagram(
-        src, fonts: theme.fonts.body, maxWidth: max(step, Int(width) / step * step), cornerRadius: corner)
+        src, fonts: typography.fonts.body, maxWidth: max(step, Int(width) / step * step), cornerRadius: corner)
     }
     if case .ok = result {
       memo?.diagrams[b.range.lowerBound] = result
@@ -833,10 +826,10 @@ struct LayoutBuilder {
       return y + pad + h + pad
     }
     var s = style
-    s.families = theme.fonts.mono
+    s.families = typography.fonts.mono
     s.size = m.em(m.inlineCodeSize)
-    s.color = theme.colors.ink2
-    var ib = InlineBuilder(theme: theme, resources: resources, imageCounts: [:], bodyWidth: width)
+    s.color = Ink(.ink2)
+    var ib = InlineBuilder(typography: typography, resources: resources, imageCounts: [:], bodyWidth: width)
     let d = ib.build(MDText(string: latex, offsets: Array(repeating: 0, count: latex.utf16.count + 1)), [], s)
     let tb = setText(d, x: x, width: width, y: y + pad, style: s, lineHeight: CGFloat(m.lineHeight), center: true)
     items.append(.text(tb))
@@ -850,15 +843,15 @@ struct LayoutBuilder {
   {
     let body = MarkdownEditing.mathBody(b, source as NSString)
     var s = style
-    s.families = theme.fonts.mono
+    s.families = typography.fonts.mono
     s.size = m.em(m.inlineCodeSize)
-    s.color = theme.colors.ink2
+    s.color = Ink(.ink2)
     let pad: CGFloat = 6
     let text = MDText(string: sourceText(body), offsets: Array(body.lowerBound...body.upperBound))
     let top = paragraph(
       text, [], x: x + pad, width: width - 2 * pad, y: y + pad, style: s, lineHeight: CGFloat(m.lineHeight))
     let end = mathBlock(latex, x: x, width: width, y: top, style: style, keep: b.range.lowerBound)
-    items.append(.stroke(CGRect(x: x, y: y, width: width, height: end - y), radius: 6, theme.colors.hair, width: 1))
+    items.append(.stroke(CGRect(x: x, y: y, width: width, height: end - y), radius: 6, Ink(.hair), width: 1))
     return end
   }
 
@@ -886,7 +879,7 @@ struct LayoutBuilder {
     for (r, row) in t.rows.enumerated() {
       var rowTexts: [DisplayText] = []
       for (c, cell) in row.enumerated() {
-        var ib = InlineBuilder(theme: theme, resources: resources, imageCounts: imageCounts, bodyWidth: width)
+        var ib = InlineBuilder(typography: typography, resources: resources, imageCounts: imageCounts, bodyWidth: width)
         ib.head = head
         let d = ib.build(cell.text, cell.inlines, styleFor(r))
         imageCounts = ib.imageCounts
@@ -944,7 +937,7 @@ struct LayoutBuilder {
         inner.append(
           .header(
             CGRect(x: x + 1, y: yy, width: tableW - 2, height: rowH), radius: CGFloat(m.tableRadius) - 1,
-            theme.colors.fill))
+            Ink(.fill)))
       }
       for tb in blocks {
         inner.append(.text(tb))
@@ -952,7 +945,7 @@ struct LayoutBuilder {
       atomsInto(&inner, blocks)
       yy += rowH
       if r < texts.count - 1 {
-        inner.append(.fill(CGRect(x: x + 1, y: yy, width: tableW - 2, height: 1), radius: 0, theme.colors.hair))
+        inner.append(.fill(CGRect(x: x + 1, y: yy, width: tableW - 2, height: 1), radius: 0, Ink(.hair)))
         yy += 1
       }
     }
@@ -960,12 +953,12 @@ struct LayoutBuilder {
     var cx = x + 1
     for c in 0..<(cols - 1) {
       cx += widths[c] + pad - 1
-      inner.append(.fill(CGRect(x: cx, y: y + 1, width: 1, height: yy - y - 2), radius: 0, theme.colors.hair))
+      inner.append(.fill(CGRect(x: cx, y: y + 1, width: 1, height: yy - y - 2), radius: 0, Ink(.hair)))
       cx += 1
     }
     let frame = CGRect(x: x, y: y, width: tableW, height: yy - y)
     inner.append(
-      .stroke(frame.insetBy(dx: 0.5, dy: 0.5), radius: CGFloat(m.tableRadius) - 0.5, theme.colors.hair, width: 1))
+      .stroke(frame.insetBy(dx: 0.5, dy: 0.5), radius: CGFloat(m.tableRadius) - 0.5, Ink(.hair), width: 1))
     widestTable(frame)
     // all of it, past the Note's width too: the Note's edges cut it where it is scrolled to (BlockLayout.draw)
     items.append(.clip(CGRect(x: x, y: y - 1, width: max(width, tableW), height: frame.height + 2), inner))
@@ -973,7 +966,7 @@ struct LayoutBuilder {
     if let cap = t.caption {
       var cs = style
       cs.size = m.em(m.captionSize)
-      cs.color = theme.colors.ink2
+      cs.color = Ink(.ink2)
       end += CGFloat(m.captionMargin[0])
       end = paragraph(
         cap.text, cap.inlines, x: x, width: width, y: end, style: cs, lineHeight: CGFloat(m.captionLineHeight),

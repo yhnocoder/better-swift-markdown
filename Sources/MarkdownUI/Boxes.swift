@@ -42,8 +42,8 @@ struct BoxText {
     lines = out
   }
 
-  func draw(at o: CGPoint, _ ctx: CGContext) {
-    for l in lines { drawLine(l.line, at: CGPoint(x: o.x + l.origin.x, y: o.y + l.origin.y), ctx) }
+  func draw(at o: CGPoint, _ palette: MarkdownPalette, _ ctx: CGContext) {
+    for l in lines { drawLine(l.line, at: CGPoint(x: o.x + l.origin.x, y: o.y + l.origin.y), palette, ctx) }
   }
 }
 
@@ -81,9 +81,9 @@ final class FigureBox: @unchecked Sendable {
     height = 4 + brokenLabel.size.height + 4
   }
 
-  func drawBroken(_ r: CGRect, ink3: MDColor, hair: MDColor, _ ctx: CGContext) {
+  func drawBroken(_ r: CGRect, _ palette: MarkdownPalette, _ ctx: CGContext) {
     guard let label = broken else { return }
-    ctx.setStrokeColor(hair.cg)
+    ctx.setStrokeColor(palette.colors.hair.cg)
     ctx.setLineWidth(1)
     ctx.addPath(CGPath(roundedRect: r.insetBy(dx: 0.5, dy: 0.5), cornerWidth: 6.5, cornerHeight: 6.5, transform: nil))
     ctx.strokePath()
@@ -91,7 +91,7 @@ final class FigureBox: @unchecked Sendable {
     ctx.saveGState()
     ctx.translateBy(x: r.minX + 9, y: r.midY - 7)
     ctx.scaleBy(x: 14 / 16, y: 14 / 16)
-    ctx.setStrokeColor(ink3.cg)
+    ctx.setStrokeColor(palette.colors.ink3.cg)
     ctx.setLineWidth(1.3)
     ctx.setLineCap(.round)
     ctx.setLineJoin(.round)
@@ -101,7 +101,7 @@ final class FigureBox: @unchecked Sendable {
     ctx.addPath(SVGShapes.path("M2.5 11l3.2-3.2 2.6 2.6 1.7-1.7 3.5 3.5M10.2 6.2h.01"))
     ctx.strokePath()
     ctx.restoreGState()
-    label.draw(at: CGPoint(x: r.minX + 9 + 14 + 6, y: r.minY + 4), ctx)
+    label.draw(at: CGPoint(x: r.minX + 9 + 14 + 6, y: r.minY + 4), palette, ctx)
   }
 }
 
@@ -110,7 +110,7 @@ final class FigureBox: @unchecked Sendable {
 final class AnnotBox: @unchecked Sendable {
   let text: BoxText
   let note: BoxText
-  let color: MDColor
+  let color: Ink
   let below: Bool
   let fontSize: CGFloat
   let rail: CGFloat
@@ -119,7 +119,7 @@ final class AnnotBox: @unchecked Sendable {
   let baseline: CGFloat
   let height: CGFloat
 
-  init(text: BoxText, note: BoxText, color: MDColor, below: Bool, fontSize: CGFloat) {
+  init(text: BoxText, note: BoxText, color: Ink, below: Bool, fontSize: CGFloat) {
     self.text = text
     self.note = note
     self.color = color
@@ -137,8 +137,8 @@ final class AnnotBox: @unchecked Sendable {
 
   /// the tint under the annotated text, the box's top left at o: the text, with what formats it, goes over it (the
   /// annotation is the outermost mark, its background under a highlight's or a code box's)
-  func drawTint(at o: CGPoint, _ ctx: CGContext) {
-    ctx.setFillColor(color.alpha(0.16).cg)
+  func drawTint(at o: CGPoint, _ palette: MarkdownPalette, _ ctx: CGContext) {
+    ctx.setFillColor(palette.cg(color.alpha(0.16)))
     ctx.addPath(
       CGPath(
         roundedRect: CGRect(origin: textOrigin(at: o), size: CGSize(width: width, height: text.size.height)),
@@ -147,10 +147,10 @@ final class AnnotBox: @unchecked Sendable {
   }
 
   /// the note and its arrow, the box's top left at o
-  func drawNote(at o: CGPoint, _ ctx: CGContext) {
+  func drawNote(at o: CGPoint, _ palette: MarkdownPalette, _ ctx: CGContext) {
     // the note, centred over the text; it may stick out to either side
     let noteTop = below ? o.y + height - note.size.height : o.y
-    note.draw(at: CGPoint(x: o.x + (width - note.size.width) / 2, y: noteTop), ctx)
+    note.draw(at: CGPoint(x: o.x + (width - note.size.width) / 2, y: noteTop), palette, ctx)
     // the arrow: 10 wide, 0.72em tall, from 1.3em below the top (a path on an 8×10 grid, 1.3 wide)
     let h = max(9, 0.72 * fontSize)
     let ax = o.x + width / 2 - 5
@@ -162,7 +162,7 @@ final class AnnotBox: @unchecked Sendable {
       ctx.translateBy(x: ax, y: o.y + 1.3 * fontSize)
       ctx.scaleBy(x: 10 / 8, y: h / 10)
     }
-    ctx.setStrokeColor(color.cg)
+    ctx.setStrokeColor(palette.cg(color))
     ctx.setLineWidth(1.3 * 8 / 10)
     ctx.setLineCap(.round)
     ctx.addPath(SVGShapes.path("M3.6 .8Q2.9 5 4 9.2M1.4 6.4Q3 7.6 4 9.2Q4.8 7.4 6.6 6.6"))

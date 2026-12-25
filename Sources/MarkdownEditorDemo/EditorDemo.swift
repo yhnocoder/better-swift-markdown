@@ -94,20 +94,15 @@ final class EditorDemo: NSObject, NSApplicationDelegate, MarkdownEditorDelegate 
     place()
   }
 
-  /// The theme again when the system's appearance changes, the text and the caret kept
+  /// The other palette when the system's appearance changes: nothing is laid out again
   private func followAppearance() {
     guard let editor else { return }
     let now = window.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
     guard now != dark else { return }
     dark = now
     images = [:]
-    let l = editor.core.layout
-    editor.core.relayout(
-      BlockLayout(
-        editor.core.document, width: Self.width - 2 * Self.margin, theme: .sample(dark: dark), layout: l.info,
-        resources: Resources(folder: folder, math: math)))
+    editor.recolour(MarkdownTheme.sample(dark: dark).palette)
     colour()
-    editor.needsDisplay = true
   }
 
   private func colour() {

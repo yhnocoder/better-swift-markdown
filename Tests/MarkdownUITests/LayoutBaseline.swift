@@ -366,7 +366,7 @@ enum BaselineLook: String, CaseIterable {
       .comment: c("#9a958a"), .number: c("#8a6416"), .receiver: c("#7a4f9a"), .punctuation: c("#9a958c"),
     ]
     let code = MarkdownTheme.CodeColors(
-      plain: c("#211f1c"), kinds: kinds, italicComments: self == .full, keywordWeight: self == .full ? 600 : nil)
+      plain: c("#211f1c"), kinds: kinds)
     var marks = MarkdownTheme.MarkColors(
       highlight: MDColor(0.9, 0.8, 0.4, 0.3),
       annotations: [
@@ -384,19 +384,22 @@ enum BaselineLook: String, CaseIterable {
     }
     metrics.center = self == .centred
     let serif = ["Source Serif 4", "PingFang SC"]
-    return MarkdownTheme(
+    var theme = MarkdownTheme(
       colors: colors, code: code, marks: marks, diagrams: diagrams,
       fonts: .init(
         body: serif, mono: ["JetBrains Mono", "PingFang SC"],
         headings: self == .full ? [["Shantell Sans", "PingFang SC"], serif] : [serif],
         hand: ["Shantell Sans", "PingFang SC"]),
       metrics: metrics)
+    theme.typography.italicComments = self == .full
+    theme.typography.keywordWeight = self == .full ? 600 : nil
+    return theme
   }
 }
 
 struct BaselineDump {
   private(set) var lines: [String] = []
-  let theme: MarkdownTheme
+  var theme: MarkdownTheme
 
   init(theme: MarkdownTheme) { self.theme = theme }
 
@@ -409,8 +412,8 @@ struct BaselineDump {
   static func s(_ s: CGSize) -> String { "\(n(s.width)),\(n(s.height))" }
   static func r(_ r: CGRect) -> String { "\(p(r.origin)),\(s(r.size))" }
 
-  func color(_ c: MDColor?) -> String {
-    guard let c else { return "none" }
+  func color(_ ink: Ink?) -> String {
+    guard let c = ink.map(theme.palette.color) else { return "none" }
     let b = [c.r, c.g, c.b].map { String(format: "%02x", Int(($0 * 255).rounded())) }.joined()
     return "#\(b):\(Self.n(c.a))"
   }
@@ -557,12 +560,12 @@ struct BaselineDump {
     var s = "\(CTFontCopyPostScriptName(f)) \(Self.n(CTFontGetSize(f)))"
     let slant = CTFontGetMatrix(f).c
     if slant != 0 { s += " slant \(Self.n(slant))" }
-    s += " " + runColor(a)
-    if let w = runStroke(a) { s += " stroke \(Self.n(w))" }
+    s += " " + color(a[Attr.ink] as? Ink)
+    if let w = a[Attr.stroke] as? Double { s += " stroke \(Self.n(w))" }
     if let o = a[kCTBaselineOffsetAttributeName] as? CGFloat, o != 0 { s += " shift \(Self.n(o))" }
-    if let c = a[Attr.highlight] as? MDColor { s += " highlight \(color(c))" }
-    if let c = a[Attr.underline] as? MDColor { s += " underline \(color(c))" }
-    if let c = a[Attr.strike] as? MDColor { s += " strike \(color(c))" }
+    if let c = a[Attr.highlight] as? Ink { s += " highlight \(color(c))" }
+    if let c = a[Attr.underline] as? Ink { s += " underline \(color(c))" }
+    if let c = a[Attr.strike] as? Ink { s += " strike \(color(c))" }
     if let b = a[Attr.box] as? InlineBox {
       s += " box \(color(b.fill)) \(color(b.stroke)) \(Self.n(b.radius)) \(Self.n(b.pad))"
     }
@@ -570,15 +573,6 @@ struct BaselineDump {
       s += " atom \(Self.n(t.width)) \(Self.n(t.ascent)) \(Self.n(t.descent)) \(t.center)"
     }
     return s
-  }
-
-  private func runColor(_ a: NSDictionary) -> String {
-    guard let c = a[kCTForegroundColorAttributeName] else { return "none" }
-    return color(LayoutBuilder.mdColor(c as! CGColor))
-  }
-
-  private func runStroke(_ a: NSDictionary) -> CGFloat? {
-    (a[kCTStrokeWidthAttributeName] as? CGFloat).map { -$0 / 100 }
   }
 
   static func differences(_ have: [String], _ want: [String]) -> [String] {

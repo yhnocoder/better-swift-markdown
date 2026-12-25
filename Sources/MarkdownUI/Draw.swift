@@ -6,7 +6,74 @@ extension MarkdownLayout {
   /// Draws into ctx. ctx's user space is the layout's own (points, y growing downwards, the layout's top left at 0,0);
   /// `scale` is how many device pixels a point is there; only what meets `clip` is drawn. `image` gives the decoded
   /// picture for a slot (nil leaves it empty): nothing is decoded or read here. Safe on any thread.
-  public func draw(in ctx: CGContext, scale: CGFloat, clip: CGRect, image: (MarkdownImageSlot) -> CGImage?) {
+  /// `palette` draws it in other colours than it was laid out with
+  public func draw(
+    in ctx: CGContext, scale: CGFloat, clip: CGRect, palette: MarkdownPalette? = nil,
+    image: (MarkdownImageSlot) -> CGImage?
+  ) {
+    LayoutPainter(typography: theme.typography, palette: palette ?? theme.palette, mathTextFont: mathTextFont)
+      .paint(items, in: ctx, clip: clip, image: image)
+  }
+
+  /// Where a point lands: a link, a reference, a task box, an image, or the source offset of the nearest character
+  public func hit(_ point: CGPoint) -> MarkdownHit {
+    var best: (TextBlock, TextBlock.Line)?
+    var bestD = CGFloat.infinity
+    func scan(_ list: [Item]) {
+      for item in list {
+        switch item {
+        case .image(let s) where s.frame.contains(point): bestD = -1
+        case .text(let t):
+          for l in t.lines {
+            let d = point.y < l.top ? l.top - point.y : point.y > l.top + l.height ? point.y - l.top - l.height : 0
+            let dx =
+              point.x < t.frame.minX ? t.frame.minX - point.x : point.x > t.frame.maxX ? point.x - t.frame.maxX : 0
+            if d * 1000 + dx < bestD {
+              bestD = d * 1000 + dx
+              best = (t, l)
+            }
+          }
+        case .clip(_, let inner): scan(inner)
+        default: break
+        }
+      }
+    }
+    for item in items {
+      if case .image(let s) = item, s.frame.contains(point) { return .image(src: s.src, nth: s.nth) }
+    }
+    var task = 0
+    for item in items {
+      if case .checkbox(let r, _, _) = item {
+        if r.insetBy(dx: -3, dy: -3).contains(point) { return .task(nth: task) }
+        task += 1
+      }
+    }
+    scan(items)
+    guard let (t, l) = best else { return .text(offset: 0) }
+    var i = CTLineGetStringIndexForPosition(l.line, CGPoint(x: point.x - l.origin.x, y: 0))
+    if i == kCFNotFound { i = l.range.location }
+    i = min(max(i, l.range.location), l.range.location + l.range.length)
+    if let link = t.display.links.first(where: { NSLocationInRange(i, $0.0) }) { return .link(url: link.1) }
+    if let ref = t.display.refs.first(where: { NSLocationInRange(i, $0.0) }) {
+      return .ref(label: ref.1, target: ref.2)
+    }
+    let map = t.display.toSource
+    return .text(offset: i < map.count ? map[i] : t.display.endSource)
+  }
+}
+
+/// Draws laid out items: the one place where what a colour is for becomes a colour
+struct LayoutPainter {
+  let theme: MarkdownTheme
+  let mathTextFont: [String]?
+  private var palette: MarkdownPalette { theme.palette }
+
+  init(typography: MarkdownTypography, palette: MarkdownPalette, mathTextFont: [String]?) {
+    theme = MarkdownTheme(typography: typography, palette: palette)
+    self.mathTextFont = mathTextFont
+  }
+
+  func paint(_ items: [Item], in ctx: CGContext, clip: CGRect, image: (MarkdownImageSlot) -> CGImage?) {
     ctx.saveGState()
     defer { ctx.restoreGState() }
     // glyph positions stay the same at every scale (experiment 1): no snapping glyph origins to device pixels
@@ -23,16 +90,16 @@ extension MarkdownLayout {
       switch item {
       case .text(let t): drawText(t, ctx, clip)
       case .fill(let r, let radius, let c):
-        ctx.setFillColor(c.cg)
+        ctx.setFillColor(palette.cg(c))
         ctx.addPath(CGPath(roundedRect: r, cornerWidth: radius, cornerHeight: radius, transform: nil))
         ctx.fillPath()
       case .stroke(let r, let radius, let c, let w):
-        ctx.setStrokeColor(c.cg)
+        ctx.setStrokeColor(palette.cg(c))
         ctx.setLineWidth(w)
         ctx.addPath(CGPath(roundedRect: r, cornerWidth: radius, cornerHeight: radius, transform: nil))
         ctx.strokePath()
       case .line(let a, let b, let c, let w):
-        ctx.setStrokeColor(c.cg)
+        ctx.setStrokeColor(palette.cg(c))
         ctx.setLineWidth(w)
         ctx.move(to: a)
         ctx.addLine(to: b)
@@ -51,7 +118,7 @@ extension MarkdownLayout {
           radius: radius)
         p.addLine(to: CGPoint(x: r.maxX, y: r.maxY))
         p.closeSubpath()
-        ctx.setFillColor(c.cg)
+        ctx.setFillColor(palette.cg(c))
         ctx.addPath(p)
         ctx.fillPath()
       case .checkbox(let r, let checked, let radius):
@@ -65,7 +132,7 @@ extension MarkdownLayout {
         drawImage(slot, image(slot), ctx)
       case .figure(let f, let r):
         if f.broken != nil {
-          f.drawBroken(r, ink3: theme.colors.ink3, hair: theme.colors.hair, ctx)
+          f.drawBroken(r, palette, ctx)
         } else if let cap = f.caption {
           // with its formulas, references and marks, as body text (drawn as bare lines a formula left a gap)
           drawText(cap, at: CGPoint(x: r.minX + f.captionX, y: r.minY + f.captionTop), ctx)
@@ -78,18 +145,18 @@ extension MarkdownLayout {
         SVGShapes.draw(paths, texts, ctx, scale: 1, ink: theme.colors.ink, theme: theme)
         ctx.restoreGState()
       case .ref(let box, let o):
-        box.draw(at: o, ctx)
+        box.draw(at: o, palette, ctx)
       case .bullet(let r, let kind, let c):
         switch kind {
         case 0:
-          ctx.setFillColor(c.cg)
+          ctx.setFillColor(palette.cg(c))
           ctx.fillEllipse(in: r)
         case 1:
-          ctx.setStrokeColor(c.cg)
+          ctx.setStrokeColor(palette.cg(c))
           ctx.setLineWidth(1)
           ctx.strokeEllipse(in: r.insetBy(dx: 0.5, dy: 0.5))
         default:
-          ctx.setFillColor(c.cg)
+          ctx.setFillColor(palette.cg(c))
           ctx.fill(r)
         }
       case .math(let pic, let size, let origin, let color):
@@ -150,18 +217,19 @@ extension MarkdownLayout {
     ctx.restoreGState()
   }
 
-  private func drawMath(_ pic: MathPicture, size: CGFloat, origin: CGPoint, color: MDColor, _ ctx: CGContext) {
+  private func drawMath(_ pic: MathPicture, size: CGFloat, origin: CGPoint, color: Ink, _ ctx: CGContext) {
     ctx.saveGState()
     // the picture is in em with its baseline at `baseline` from the top
     ctx.translateBy(x: origin.x, y: origin.y - CGFloat(pic.baseline) * size)
-    SVGShapes.draw(pic.paths, pic.texts, ctx, scale: size, ink: color, theme: theme, textFont: mathTextFont)
+    SVGShapes.draw(
+      pic.paths, pic.texts, ctx, scale: size, ink: palette.color(color), theme: theme, textFont: mathTextFont)
     ctx.restoreGState()
   }
 
   private func drawText(_ t: TextBlock, _ ctx: CGContext, _ clip: CGRect) {
     for l in t.lines where l.top < clip.maxY && l.top + l.height > clip.minY {
       decorations(l.line, l.origin, ctx, under: true)
-      drawLine(l.line, at: l.origin, ctx)
+      drawLine(l.line, at: l.origin, palette, ctx)
       decorations(l.line, l.origin, ctx, under: false)
     }
   }
@@ -169,9 +237,9 @@ extension MarkdownLayout {
   /// {text|note}: its tint, then its text drawn as body text is (highlights, code boxes, strike and link lines, references
   /// and formulas), then the note and arrow
   private func drawAnnot(_ box: AnnotBox, _ o: CGPoint, _ ctx: CGContext) {
-    box.drawTint(at: o, ctx)
+    box.drawTint(at: o, palette, ctx)
     drawText(box.text, at: box.textOrigin(at: o), ctx)
-    box.drawNote(at: o, ctx)
+    box.drawNote(at: o, palette, ctx)
   }
 
   /// lines set in a box (an annotated phrase, a caption) as body text is drawn: marks and code boxes under the glyphs,
@@ -180,16 +248,16 @@ extension MarkdownLayout {
     for l in text.lines {
       let origin = CGPoint(x: t.x + l.origin.x, y: t.y + l.origin.y)
       decorations(l.line, origin, ctx, under: true)
-      drawLine(l.line, at: origin, ctx)
+      drawLine(l.line, at: origin, palette, ctx)
       decorations(l.line, origin, ctx, under: false)
       for run in CTLineGetGlyphRuns(l.line) as! [CTRun] {
         let attrs = CTRunGetAttributes(run) as NSDictionary
         guard let a = attrs[Attr.atom] as? AtomBox else { continue }
         let x = origin.x + CTLineGetOffsetForStringIndex(l.line, CTRunGetStringRange(run).location, nil)
         switch a.content {
-        case .ref(let r): r.draw(at: CGPoint(x: x, y: origin.y), ctx)
+        case .ref(let r): r.draw(at: CGPoint(x: x, y: origin.y), palette, ctx)
         case .math(let pic, let size):
-          let color = LayoutBuilder.mdColor(attrs[kCTForegroundColorAttributeName] as! CGColor)
+          let color = attrs[Attr.ink] as? Ink ?? Ink(.ink)
           drawMath(pic, size: size, origin: CGPoint(x: x, y: origin.y), color: color, ctx)
         case .image, .annot, .spacer: break
         }
@@ -217,7 +285,7 @@ extension MarkdownLayout {
         let h = a + d + 0.12 * size
         switch theme.marks.highlightStyle {
         case .band:
-          ctx.setFillColor(c.cg)
+          ctx.setFillColor(palette.cg(c))
           ctx.fill(
             CGRect(
               x: x0, y: top + h * CGFloat(theme.metrics.highlightFrom), width: x1 - x0,
@@ -227,14 +295,14 @@ extension MarkdownLayout {
         }
       case .underline(let c):
         let y = origin.y + CGFloat(theme.metrics.linkUnderlineOffset) + 0.5
-        ctx.setStrokeColor(c.cg)
+        ctx.setStrokeColor(palette.cg(c))
         ctx.setLineWidth(1)
         ctx.move(to: CGPoint(x: x0, y: y))
         ctx.addLine(to: CGPoint(x: x1, y: y))
         ctx.strokePath()
       case .strike(let c):
         let y = origin.y - CTFontGetXHeight(font) / 2
-        ctx.setStrokeColor(c.cg)
+        ctx.setStrokeColor(palette.cg(c))
         ctx.setLineWidth(max(1, CTFontGetUnderlineThickness(font)))
         ctx.move(to: CGPoint(x: x0, y: y))
         ctx.addLine(to: CGPoint(x: x1, y: y))
@@ -244,12 +312,12 @@ extension MarkdownLayout {
         let r = CGRect(x: x0, y: origin.y - a, width: x1 - x0, height: a + d)
         let p = CGPath(roundedRect: r, cornerWidth: box.radius, cornerHeight: box.radius, transform: nil)
         if let f = box.fill {
-          ctx.setFillColor(f.cg)
+          ctx.setFillColor(palette.cg(f))
           ctx.addPath(p)
           ctx.fillPath()
         }
         if let s = box.stroke {
-          ctx.setStrokeColor(s.cg)
+          ctx.setStrokeColor(palette.cg(s))
           ctx.setLineWidth(0.5)
           ctx.addPath(
             CGPath(
@@ -257,7 +325,7 @@ extension MarkdownLayout {
               transform: nil))
           ctx.strokePath()
           // kbd's key shadow: a line along the bottom
-          ctx.setFillColor(s.cg)
+          ctx.setFillColor(palette.cg(s))
           ctx.fill(CGRect(x: r.minX + box.radius / 2, y: r.maxY, width: r.width - box.radius, height: 1))
         }
       }
@@ -265,9 +333,9 @@ extension MarkdownLayout {
   }
 
   private enum Decoration: Hashable {
-    case highlight(MDColor)
-    case underline(MDColor)
-    case strike(MDColor)
+    case highlight(Ink)
+    case underline(Ink)
+    case strike(Ink)
     /// an inline code or kbd box, by its id
     case box(Int)
   }
@@ -300,10 +368,10 @@ extension MarkdownLayout {
       var kinds: [Decoration] = []
       if under {
         if let id = attrs[Attr.boxID] as? Int, box != nil { kinds.append(.box(id)) }
-        if let c = attrs[Attr.highlight] as? MDColor { kinds.append(.highlight(c)) }
+        if let c = attrs[Attr.highlight] as? Ink { kinds.append(.highlight(c)) }
       } else {
-        if let c = attrs[Attr.underline] as? MDColor { kinds.append(.underline(c)) }
-        if let c = attrs[Attr.strike] as? MDColor { kinds.append(.strike(c)) }
+        if let c = attrs[Attr.underline] as? Ink { kinds.append(.underline(c)) }
+        if let c = attrs[Attr.strike] as? Ink { kinds.append(.strike(c)) }
       }
       for k in kinds {
         let isBox = if case .box = k { true } else { false }
@@ -330,81 +398,41 @@ extension MarkdownLayout {
 
   /// Ink Wash's highlight: a thin vermilion stroke of uneven weight, its ends tapered, stretched over the box
   /// (themes.css --hl-brush: this path on a 120 × 8 grid)
-  private func brush(_ r: CGRect, _ c: MDColor, _ ctx: CGContext) {
+  private func brush(_ r: CGRect, _ c: Ink, _ ctx: CGContext) {
     guard r.width > 1 else { return }
     ctx.saveGState()
     ctx.translateBy(x: r.minX, y: r.minY)
     ctx.scaleBy(x: r.width / 120, y: r.height / 8)
-    ctx.setFillColor(c.cg)
+    ctx.setFillColor(palette.cg(c))
     ctx.addPath(SVGShapes.path(Self.brushPath))
     ctx.fillPath()
     ctx.restoreGState()
   }
   static let brushPath = "M1 5.2C18 3.6 34 4.6 52 4.1S88 3.2 119 4.4L118.6 5.6C96 6.2 72 5.4 54 6.1S20 6.8 1.4 6.4Z"
-
-  /// Where a point lands: a link, a reference, a task box, an image, or the source offset of the nearest character
-  public func hit(_ point: CGPoint) -> MarkdownHit {
-    var best: (TextBlock, TextBlock.Line)?
-    var bestD = CGFloat.infinity
-    func scan(_ list: [Item]) {
-      for item in list {
-        switch item {
-        case .image(let s) where s.frame.contains(point): bestD = -1
-        case .text(let t):
-          for l in t.lines {
-            let d = point.y < l.top ? l.top - point.y : point.y > l.top + l.height ? point.y - l.top - l.height : 0
-            let dx =
-              point.x < t.frame.minX ? t.frame.minX - point.x : point.x > t.frame.maxX ? point.x - t.frame.maxX : 0
-            if d * 1000 + dx < bestD {
-              bestD = d * 1000 + dx
-              best = (t, l)
-            }
-          }
-        case .clip(_, let inner): scan(inner)
-        default: break
-        }
-      }
-    }
-    for item in items {
-      if case .image(let s) = item, s.frame.contains(point) { return .image(src: s.src, nth: s.nth) }
-    }
-    var task = 0
-    for item in items {
-      if case .checkbox(let r, _, _) = item {
-        if r.insetBy(dx: -3, dy: -3).contains(point) { return .task(nth: task) }
-        task += 1
-      }
-    }
-    scan(items)
-    guard let (t, l) = best else { return .text(offset: 0) }
-    var i = CTLineGetStringIndexForPosition(l.line, CGPoint(x: point.x - l.origin.x, y: 0))
-    if i == kCFNotFound { i = l.range.location }
-    i = min(max(i, l.range.location), l.range.location + l.range.length)
-    if let link = t.display.links.first(where: { NSLocationInRange(i, $0.0) }) { return .link(url: link.1) }
-    if let ref = t.display.refs.first(where: { NSLocationInRange(i, $0.0) }) {
-      return .ref(label: ref.1, target: ref.2)
-    }
-    let map = t.display.toSource
-    return .text(offset: i < map.count ? map[i] : t.display.endSource)
-  }
 }
 
-/// A line of text at `origin` (its baseline's left) in a y-down context. A synthetic oblique (FontBook.slant) is in its
-/// font's matrix, which CTLineDraw leaves out: a line with one is drawn run by run, those with the skew in the text
-/// matrix
-func drawLine(_ line: CTLine, at origin: CGPoint, _ ctx: CGContext) {
+/// A line of text at `origin` (its baseline's left) in a y-down context, run by run: each in the colour its ink has in
+/// `palette`, a stroke around its glyphs where bold is thickened with one, and a synthetic oblique (FontBook.slant),
+/// which CoreText leaves out of a font's matrix, in the text matrix
+func drawLine(
+  _ line: CTLine, at origin: CGPoint, _ palette: MarkdownPalette, _ ctx: CGContext, slanted: Bool = true
+) {
   ctx.saveGState()
   defer { ctx.restoreGState() }
-  ctx.textMatrix = CGAffineTransform(scaleX: 1, y: -1)
-  ctx.textPosition = origin
-  let runs = CTLineGetGlyphRuns(line) as! [CTRun]
-  let slant = runs.map { run -> CGFloat in
-    let f = (CTRunGetAttributes(run) as NSDictionary)[kCTFontAttributeName] as! CTFont
-    return CTFontGetMatrix(f).c
-  }
-  guard slant.contains(where: { $0 != 0 }) else { return CTLineDraw(line, ctx) }
-  for (run, c) in zip(runs, slant) {
-    ctx.textMatrix = CGAffineTransform(a: 1, b: 0, c: c, d: -1, tx: 0, ty: 0)
+  for run in CTLineGetGlyphRuns(line) as! [CTRun] {
+    let attrs = CTRunGetAttributes(run) as NSDictionary
+    let color = palette.cg(attrs[Attr.ink] as? Ink ?? Ink(.ink))
+    let font = attrs[kCTFontAttributeName].map { $0 as! CTFont }
+    ctx.setFillColor(color)
+    if let stroke = attrs[Attr.stroke] as? Double {
+      ctx.setTextDrawingMode(.fillStroke)
+      ctx.setStrokeColor(color)
+      ctx.setLineWidth((font.map(CTFontGetSize) ?? 12) * CGFloat(stroke))
+    } else {
+      ctx.setTextDrawingMode(.fill)
+    }
+    let slant = slanted ? font.map { CTFontGetMatrix($0).c } ?? 0 : 0
+    ctx.textMatrix = CGAffineTransform(a: 1, b: 0, c: slant, d: -1, tx: 0, ty: 0)
     ctx.textPosition = origin
     CTRunDraw(run, ctx, CFRange())
   }
