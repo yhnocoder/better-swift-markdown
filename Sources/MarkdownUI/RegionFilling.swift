@@ -30,6 +30,13 @@ struct FillState {
 
   var lastTextBlock: Int? { stacks.last(where: \.isText)?.rows.last?.start.block }
 
+  mutating func addForced(_ item: OversizedItem) {
+    guard let i = forced.firstIndex(where: { $0.source == item.source }) else { return forced.append(item) }
+    let known = forced[i].neededSize
+    forced[i].neededSize = CGSize(
+      width: max(known.width, item.neededSize.width), height: max(known.height, item.neededSize.height))
+  }
+
   mutating func pass(from start: TextCursor, placed: Set<Int>, isFloating: (Int) -> Bool) {
     let first = start.isAtBlockStart ? start.block : start.block + 1
     if first < cursor.block {
@@ -243,7 +250,7 @@ struct RegionFilling {
   private func take(_ figures: Figures, in column: ColumnSpace, index: Int?, into state: inout FillState) {
     for block in (figures.top + figures.bottom).map(\.block) {
       if case .tooLarge(let size) = flow.figure(block, in: column.size).fit {
-        state.forced.append(OversizedItem(source: flow.document.blocks[block].range, neededSize: size))
+        state.addForced(OversizedItem(source: flow.document.blocks[block].range, neededSize: size))
       }
       if state.pending.contains(block) {
         state.pending.removeAll { $0 == block }
@@ -347,7 +354,10 @@ struct RegionFilling {
         }
       }
     }
-    let foot = if case .full = out.end { top + height } else { out.bottom }
+    if out.end == .full, out.state.cursor.block >= limit, limit < flow.count || !hasPendingInColumns(out.state) {
+      out.end = .limit
+    }
+    let foot = out.end == .full ? top + height : out.bottom
     for (figures, i) in bottomFigures {
       let foot = spaces[i].obstacles.isEmpty ? foot : top + height
       for placed in figures.bottom {
@@ -369,7 +379,7 @@ struct RegionFilling {
     state.cursor = filled.cursor
     state.relaxed += filled.relaxed
     for row in filled.rows where row.isForced {
-      state.forced.append(OversizedItem(source: row.source, neededSize: row.neededSize))
+      state.addForced(OversizedItem(source: row.source, neededSize: row.neededSize))
     }
     for side in filled.sides {
       let place = CGPoint(x: origin.x + side.origin.x, y: origin.y + side.origin.y)

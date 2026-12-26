@@ -245,11 +245,11 @@ struct BlockCounter {
   mutating func add(_ block: MDBlock) {
     switch block.kind {
     case .paragraph, .heading: add(block.inlines)
-    case .quote(let children): children.forEach { add($0) }
+    case .quote(let children): for child in children { add(child) }
     case .list(let list):
       for item in list.items {
         if item.checked != nil { counters.tasks += 1 }
-        item.children.forEach { add($0) }
+        for child in item.children { add(child) }
       }
     case .code: counters.codes += 1
     case .mermaid: if !drawsDiagram(block) { counters.codes += 1 }

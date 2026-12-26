@@ -374,14 +374,18 @@ struct RowSetter {
     let line = BlockLeaves.tableLine
     let limit = fitting.map { $0.height / set.scale - 2 * line } ?? .infinity
     var whole = row(r, of: t, set, x: x, width: width, from: start, limit: .infinity).row
-    whole.fit = set.fit
+    var fit = set.fit
+    if case .tooLarge(let size) = fit, let minimum = fitting?.scales.table {
+      fit = .tooLarge(CGSize(width: size.width, height: (smallestHeight(r, of: t, set) + 2 * line) * minimum))
+    }
+    whole.fit = fit
     guard whole.height > limit else { return [whole] }
     var rows: [Row] = []
     var start = start
     while true {
       let (slice, ends) = row(r, of: t, set, x: x, width: width, from: start, limit: limit)
       var row = slice
-      row.fit = set.fit.worse(.split)
+      row.fit = fit.worse(.split)
       guard let ends else { return rows + [row] }
       guard ends != start, zip(ends, start.isEmpty ? ends.map { _ in 0 } : start).contains(where: { $0 > $1 }) else {
         whole.fit = .tooLarge(

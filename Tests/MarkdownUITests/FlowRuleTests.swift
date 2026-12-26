@@ -113,6 +113,7 @@ struct FlowRuleTests {
     let sliver = flow.fill(region(300, 10), oversized: .force)
     #expect(sliver.lines.count == 1 && sliver.forced.count == 1)
     #expect(flow.fill(region(300, 10)).isEmpty)
+    #expect(self.flow("one").fill(region(300, 10), oversized: .force).isFinished)
   }
 
   @Test func aCutTableRepeatsItsHeaderAndMarksIt() {
@@ -161,6 +162,22 @@ struct FlowRuleTests {
       return
     }
     #expect(item.neededSize.width > 400)
+  }
+
+  @Test func aTableTooWideIsReportedOnceWithASizeThatHoldsIt() {
+    let cells = (0..<9).map { "unbreakable\($0)" }.joined(separator: " | ")
+    let source =
+      "| \(cells) |\n|" + String(repeating: "---|", count: 9) + "\n" + (0..<3).map { _ in "| \(cells) |\n" }.joined()
+    let flow = flow(source)
+    guard case .oversized(let item) = flow.fill(region(200, 400)).endReason else {
+      Issue.record("not oversized")
+      return
+    }
+    #expect(item.neededSize.width > 200 && item.neededSize.height > 0)
+    let enough = flow.fill(region(item.neededSize.width + 0.01, item.neededSize.height + 0.01))
+    #expect(!enough.isEmpty && enough.forced.isEmpty)
+    let forced = flow.fill(region(200, 400), oversized: .force)
+    #expect(forced.isFinished && forced.forced.map(\.source) == [item.source])
   }
 
   @Test func floatsAreTakenAheadAndNotRepeated() {
