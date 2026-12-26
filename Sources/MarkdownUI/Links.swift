@@ -25,7 +25,7 @@ extension MarkdownFragment {
       let targets =
         text.display.links.map { ($0.0, MarkdownLink.Target.url($0.1)) }
         + text.display.refs.map { ($0.0, .reference(label: $0.1, target: $0.2)) }
-      for (shown, target) in targets where shown.length > 0 {
+      for (shown, target) in targets.sorted(by: { $0.0.location < $1.0.location }) where shown.length > 0 {
         let rects = text.rects(showing: shown).map(space.toOuter)
         guard !rects.isEmpty else { continue }
         let source = text.display.toSource[shown.location]..<text.display.sourceEnds[NSMaxRange(shown) - 1]

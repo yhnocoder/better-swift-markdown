@@ -72,7 +72,11 @@ public final class MarkdownPaginator: Sendable {
     }
   }
 
-  public func page(at index: Int) async throws -> MarkdownPage? {
+  public func page(at index: Int) async throws -> MarkdownPage? { try await read(page: index) { $0 } }
+
+  func read<Result: Sendable>(
+    page index: Int, _ work: @escaping @Sendable (MarkdownPage) throws -> Result
+  ) async throws -> Result? {
     guard index >= 0 else { return nil }
     return try await layingOut { cancellation in
       guard let start = self.state.withLock({ index < $0.records.count ? $0.boundaries[index] : nil }) else {
@@ -82,10 +86,10 @@ public final class MarkdownPaginator: Sendable {
         self.state.withLock { $0.goBack(to: index - 1) }
         return nil
       }
-      if let page = self.recent.page(index) { return .found(page) }
+      if let page = self.recent.page(index) { return .found(try work(page)) }
       let page = try self.fill(index, from: start, cancellation).page
       self.recent.keep(page)
-      return .found(page)
+      return .found(try work(page))
     }
   }
 
