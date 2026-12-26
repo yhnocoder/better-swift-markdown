@@ -1,4 +1,5 @@
 import CoreGraphics
+import CoreText
 import Foundation
 import MarkdownCore
 
@@ -159,7 +160,7 @@ struct BuiltStack {
       lines.append(
         MarkdownFragment.Line(
           source: row.source, block: row.start.block, column: stack.column,
-          frame: place(top, placer.outerBottom - top),
+          frame: row.frame(from: top, to: placer.outerBottom, in: stack),
           baseline: row.row.line.map { stack.origin.y + top + ($0.line.origin.y - $0.line.top) * row.scale },
           isBodyLine: row.countsAsBodyLine, isRepeated: false,
           isDrawnWhole: row.isDrawnWhole, isFormula: row.isFormula))
@@ -184,8 +185,33 @@ struct BuiltStack {
 }
 
 extension FlowRow {
+  fileprivate func frame(from top: CGFloat, to bottom: CGFloat, in stack: PlacedStack) -> CGRect {
+    let drawn: CGRect =
+      if let table {
+        CGRect(x: left, y: 0, width: table.1.total * table.1.scale, height: 0)
+      } else {
+        row.content.reduce(.null) { $0.union($1.horizontalExtent) }
+      }
+    let extent = drawn.isNull ? CGRect(x: 0, y: 0, width: stack.width, height: 0) : drawn
+    return CGRect(
+      x: stack.origin.x + extent.minX, y: stack.origin.y + top, width: extent.width, height: bottom - top)
+  }
+
   fileprivate func table(of cover: Cover) -> (PreparedTable, SetTable)? {
     if case .table = cover.kind { table } else { nil }
+  }
+}
+
+extension Row.Content {
+  fileprivate var horizontalExtent: CGRect {
+    switch self {
+    case .line(_, let line):
+      let trailing = CGFloat(CTLineGetTrailingWhitespaceWidth(line.line))
+      return CGRect(x: line.origin.x, y: 0, width: max(0, line.painted.width - trailing), height: 0)
+    case .item(let item):
+      let bounds = item.bounds
+      return bounds.isNull ? .null : CGRect(x: bounds.minX, y: 0, width: bounds.width, height: 0)
+    }
   }
 }
 

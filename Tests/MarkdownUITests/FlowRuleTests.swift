@@ -233,7 +233,7 @@ struct FlowRuleTests {
     }
     let fragment = flow.fill(region(620, 800, columns: 2))
     let heading = fragment.lines.first { $0.column == nil }!
-    #expect(fragment.isFinished && heading.frame.width == 620)
+    #expect(fragment.isFinished && fragment.blockFrames.first { $0.column == nil }?.frame.width == 620)
     let above = fragment.lines.filter { $0.frame.maxY <= heading.frame.minY }
     #expect(above.filter { $0.column == 0 }.count == 6 && above.filter { $0.column == 1 }.count == 6)
     #expect(fragment.lines.filter { $0.frame.minY >= heading.frame.maxY }.count == 6)
