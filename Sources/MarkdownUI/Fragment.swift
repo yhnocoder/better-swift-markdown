@@ -76,7 +76,7 @@ public final class MarkdownFragment: @unchecked Sendable {
   }
 
   public func draw(
-    in ctx: CGContext, scale: CGFloat, clip: CGRect, palette: MarkdownPalette, image: (MarkdownImageSlot) -> CGImage?
+    in ctx: CGContext, clip: CGRect, palette: MarkdownPalette, image: (MarkdownImageSlot) -> CGImage?
   ) {
     LayoutPainter(typography: flow.typography, inks: InkColors(palette), mathTextFont: flow.mathTextFont)
       .paint(items, in: ctx, clip: clip, image: image)

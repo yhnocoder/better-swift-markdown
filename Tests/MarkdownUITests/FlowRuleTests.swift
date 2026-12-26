@@ -180,6 +180,35 @@ struct FlowRuleTests {
     #expect(forced.isFinished && forced.forced.map(\.source) == [item.source])
   }
 
+  @Test(arguments: 1...12) func rulesNotReportedAsGivenUpAreKept(_ seed: Int) {
+    var random = SeededNumbers(seed)
+    let source = (0..<14).map { i in
+      i % 4 == 0 ? "## h\(i)" : text(i, lines: Int.random(in: 1...9, using: &random))
+    }.joined(separator: "\n\n")
+    let flow = flow(source)
+    let regions = (0..<200).map { _ in FlowTests.randomRegion(&random) }
+    let pages = Pages(flow) { regions[$0] }
+    #expect(pages.isOver)
+    var columns: [(lines: [MarkdownFragment.Line], isExempt: Bool)] = []
+    for page in pages.fragments {
+      for column in page.columnFrames.indices {
+        let lines = page.lines.filter { $0.column == column }
+        if !lines.isEmpty { columns.append((lines, !page.relaxed.isEmpty || !page.forced.isEmpty)) }
+      }
+    }
+    for (this, next) in zip(columns, columns.dropFirst()) where !this.isExempt {
+      let last = this.lines.last!
+      if case .heading = flow.document.blocks[last.block].kind { Issue.record("a heading ends a column") }
+      if next.lines[0].block == last.block {
+        #expect(this.lines.filter { $0.block == last.block }.count >= 2)
+        #expect(next.lines.filter { $0.block == last.block }.count >= 2)
+      } else if this.lines.count > 1, case .heading = flow.document.blocks[this.lines[this.lines.count - 2].block].kind
+      {
+        #expect(flow.fill(region(300, .infinity)).lines.filter { $0.block == last.block }.count == 1)
+      }
+    }
+  }
+
   @Test func floatsAreTakenAheadAndNotRepeated() {
     let source = (0..<4).map { text($0) }.joined(separator: "\n\n") + "\n\n![](small.png)\n\n" + text(9)
     for (lead, page) in [(4, 0), (3, 1)] {
@@ -248,7 +277,7 @@ struct FlowRuleTests {
       data: nil, width: 300, height: 400, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(),
       bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
     fragment.draw(
-      in: ctx, scale: 1, clip: CGRect(x: 0, y: 0, width: 300, height: 400), palette: BaselineLook.full.theme.palette
+      in: ctx, clip: CGRect(x: 0, y: 0, width: 300, height: 400), palette: BaselineLook.full.theme.palette
     ) { _ in nil }
     #expect(flow.fill(region(300, 400)).lines == fragment.lines)
   }
