@@ -129,7 +129,9 @@ Core Text 通过 `CTRunDelegate` 得到行内图片等元素的尺寸，而它�
 let next = flow.updating(resources: newResources, changed: [.image("a.png")])
 ```
 
-每个块在准备时记录用到了哪些资源，因此只有相关的块需要重新准备。变化的资源可以是图片、引用、Mermaid 图、公式的宏定义或某个代码块的着色。之后的处理和内容修改后的更新完全相同。
+变化的资源可以是图片、引用、某张 Mermaid 图或某段代码的着色，也可以是整个公式引擎或图形引擎（`.mathEngine`、`.diagramEngine`）。引擎从有到无、从无到有、自带引擎的字体或脚本改变，以及公式宏定义改变，库自己能够发现；调用方自己实现的引擎内部有变化时，需要由调用方指出。
+
+哪些块用到了变化的资源，直接在语法树上判断，包括图注和批注里的公式与引用。这样没有准备过的块也能判断，例如从保存的分页结果恢复之后。之后的处理和内容修改后的更新完全相同。
 
 ### 单栏和编辑器
 
@@ -623,21 +625,21 @@ let flow = MarkdownFlow(article, typography: typography, resources: resources) {
 ```swift
 let book = MarkdownPaginator(flow, page: pageSize, margins: .facing(top: 30, bottom: 26, inside: 64, outside: 36), columns: 2, gap: 30)
 
-let page = await book.page(at: 3)
-let place = await book.page(containing: offset)
+let page = try await book.page(at: 3)
+let place = try await book.page(containing: offset)
 let count = book.pageCount
-await book.layoutAll()
+try await book.layoutAll()
 ```
 
 它只负责按页面生成区域并调用 `fill`，没有自己的排版规则。上面是每页版面相同时的写法。不同页面需要不同的版面时，传入一个由页码得到版面的函数，每页可以有多块区域，内容按顺序流过它们：
 
 ```swift
-public struct PageTemplate: Sendable, Hashable {
+public struct PageTemplate: Sendable, Hashable, Codable {
   public var size: CGSize
   public var regions: [PlacedRegion]
 }
 
-public struct PlacedRegion: Sendable, Hashable {
+public struct PlacedRegion: Sendable, Hashable, Codable {
   public var origin: CGPoint
   public var region: MarkdownRegion
 }
@@ -647,11 +649,26 @@ let book = MarkdownPaginator(flow) { pageIndex in
 }
 ```
 
-因为知道所有页面的版面，它总是传入准确的 `following`。
+因为知道所有页面的版面，它总是传入准确的 `following`，也就是后面第一块存在的区域，中间可以隔着没有区域的页。最多向后找 100 页，找不到时使用当前区域。
+
+要求断到下一个区域的块，在这里表示翻页，本页剩余的区域会跳过；断到下一栏的块，如果已经在最后一栏，就进入下一块区域。
+
+内容没有排完，而连续 100 页都没有任何进展时，抛出 `noProgress`。正文已经排完、但还有图等待排入时，也算没有排完，所以图不会悄悄丢失。取消时抛出 `CancellationError`；`page(at:)` 返回 `nil` 只表示没有这一页。
 
 每一页都从上一页的 `end` 开始，所以第一次打开时，跳到第 100 页必须先排完前 99 页。为此 `pageCount` 在全文排完之前返回 `nil`，不给估算值，需要准确页数的调用方可以等待 `layoutAll()`。
 
-各页的起始位置可以保存下来，下次打开时直接从任意一页开始排。保存的内容带有一份摘要，任何一项变化都会使它作废。摘要包括源码、排版参数和选项、所有块的规则、页面版面、排版代码的版本和系统版本。图片尺寸、引用和字体文件由调用方管理，库不会为了计算摘要而把它们全部读一遍，所以由调用方提供一个版本标识，一并计入。阅读进度和书签仍应保存源码位置，因为它在重新分页后依然有效。
+`page(containing:)` 返回显示这个源码位置的那一页。浮动图按它实际所在的页计算；表格的一行跨页时，按目标单元格自己的进度判断，因为各格的进度不同。重复的表头算原来的那一行，隐藏的标记算它后面第一个显示出来的字符，块之间的空白算下一个块，文末算最后一块。
+
+各页的起始位置可以保存下来，下次打开时直接从任意一页开始排，还没有排完也可以保存：
+
+```swift
+let saved = try await book.saved(resourcesVersion: version)
+let isUsed = try await reopened.restore(saved, resourcesVersion: version)
+```
+
+保存的内容带有一份摘要，任何一项变化都会使它作废。摘要包括源码、排版参数和选项、所有块的规则、`MDLayoutInfo`、页面版面、公式宏定义和引擎、排版代码的版本、系统版本、处理器架构和首选语言。页面版面包括查找 `following` 时看过的页，即使那里没有区域。图片尺寸、引用和字体文件由调用方管理，库不会为了计算摘要而把它们全部读一遍，所以由调用方提供一个版本标识，一并计入。阅读进度和书签仍应保存源码位置，因为它在重新分页后依然有效。
+
+排版代码的版本是一个常量，测试记录了一份固定内容的分页结果，结果变了而版本没有变时，测试会失败。
 
 已经排好的页面结果可以在内存紧张时释放，只要起始位置还在，就能单独重排那一页。前面关于资源不变的约定保证重排的结果和原来相同。
 
@@ -659,21 +676,63 @@ let book = MarkdownPaginator(flow) { pageIndex in
 
 ## 内容修改后的更新
 
-`MarkdownFlow` 不可变，修改后得到新的 `MarkdownFlow`，未改动的块沿用已经准备好的内容和行。这和 `BlockLayout.update` 现在匹配前后块的方式相同。
+`MarkdownFlow` 不可变，修改后得到新的 `MarkdownFlow`，再由它得到新的分页结果：
 
-分页结果的更新要多考虑一步。改动不仅影响它所在的页，还可能影响前一页，因为排前一页时可能已经看过后面的内容，例如检查孤行、寻找可以提前的图。所以每个结果都记录自己最远看到了哪个源码位置，更新时从第一个看到过改动处的页面开始重排。
+```swift
+let next = flow.updating(to: newDocument, info: info, rule: rule)
+let updated = book.updating(to: next)
+```
 
-重排时，如果某一页满足两个条件，它和后面的页面就可以直接沿用：改动已经全部在它的起始位置之前；它的起始位置与修改前相同，包括等待中和已经提前排过的图，源码位置则按改动的长度平移。版面随页码变化时，还要求两页的版面相同，例如左右页边距不同时，插入一页会使后面的左右页对调，所以后面的页面都要重排。
+`rule` 每次都要传入，因为规则可以按位置来写，旧的规则对新的文档不一定正确。
+
+每个块有一个身份。它的语法树、源码文字、规则、手动设置的尺寸和用到的资源都没有变时，身份不变。身份不变的块沿用已经准备好的内容，源码位置在第一次用到时才平移。图片和任务的序号会影响内容，但不影响排版，所以序号变化时只重新准备，身份不变。
+
+断好的行不沿用。局部修改时，重排的只有几页，没有多少可省；后面的内容全部移位时，断行缓存只保留最近的几千行，对长文帮助有限。
+
+分页结果的更新要多考虑一步。改动不仅影响它所在的页，还可能影响前一页，因为排前一页时可能已经看过后面的内容，例如检查孤行、寻找可以提前的图。所以每一页都记录自己最远看到了哪个块。填充区域的代码只能通过 `FlowReader` 读取块，由它统一记录，不会遗漏。向后寻找下一个跨栏块是唯一的例外，因为只有正文排到那里时，它才影响结果，那时已经记录过了。
+
+一页同时满足以下三个条件时可以沿用，改动之前和之后的页都用同一条规则：
+
+1. **起始位置相同**，包括等待中和已经提前排过的图，都按块的身份对应。
+2. **看过的内容相同**。从起始的块开始，到最远看到的块为止，再加上从那里可以提前到的最远一张图，新旧文档中的块依次相同。后一段是必要的，因为新插入的图可能提前到这一页，而排旧的一页时它还不存在。
+3. **区域相同**，一直比较到查找 `following` 时看过的最后一页。页码改变但区域相同时仍然可以沿用，例如左右页边距对调、栏宽不变时。
+
+全文还没有排完就再次修改时，上一次还没有用到的旧页会继续保留，所以连续输入不会让后面的结果全部作废。
+
+在一份 66 万字符、415 页的文档上，从头排完需要约 2.7 秒。改几个字时，对应新旧的块约 26 毫秒，重排约 5 毫秒。文首增加几行、后面全部移位时，重排约 0.86 秒。
 
 ## 线程
 
 `MarkdownFlow` 和 `MarkdownFragment` 都不可变，可以在任何线程使用，内部缓存用锁保护，而且只影响速度，不影响结果。`fill` 是同步函数，由调用方决定在哪里执行。`MarkdownPaginator` 在后台按页排版，每页之间检查是否已取消。
 
+每个分页工具使用一个专用的串行队列，不占用 Swift 并发的线程池。排版时可能要同步等待系统的字体服务，线程池的线程全部这样等待时，整个进程会停住。队列里一个任务只排一页，所以排全文期间，显示某一页的请求可以插入进来。
+
 ## PDF
 
 `draw(in:)` 可以直接绘制到 PDF 的 `CGContext`，文字、公式和图形都是矢量。
 
-链接的位置本来就能查询，导出时把每个矩形写成 PDF 的链接区域，跨行和跨页的链接自然分成多个。`setURL` 不受当前变换矩阵影响，所以要先用 `ctx.ctm` 把矩形换算成页面坐标，内部跳转的位置也是如此。书签需要标题的层级、文字和所在页。一页有多篇文章时，只有调用方知道完整的页序，所以库提供每篇文章的标题位置，以及写入链接和书签的函数，由调用方合并后调用。使用 `MarkdownPaginator` 时，这些由它完成。
+使用 `MarkdownPaginator` 时，一次调用就能导出整本书：
+
+```swift
+try await book.writePDF(to: url, info: PDFInfo(title: "书名"), palette: palette, image: picture) { link in
+  switch link.target {
+  case .reference(let label, _): offsets[label].map { .source($0) }
+  case .url: LinkDestination.web(link)
+  }
+}
+```
+
+闭包决定每个链接的目标：网址、本文的源码位置，或者返回 `nil` 表示不写。不提供闭包时使用 `LinkDestination.web`，它只接受 http、https 和 mailto。自己的闭包完全取代它，需要默认规则时可以在闭包里调用它。跨页的链接在每一页各算一个。
+
+链接的位置本来就能查询，导出时把每个矩形写成 PDF 的链接区域，跨行的链接自然分成多个。`setURL` 不受当前变换矩阵影响，所以要先用 `ctx.ctm` 把矩形换算成页面坐标，内部跳转的位置也是如此。
+
+跳转的位置只能在绘制它所在的那一页时登记，没有登记的链接会失效，而且不报错。第 100 页的链接指向第 3 页时，第 3 页早已写完。所以导出分两遍：先排完全文，收集所有链接和跳转的位置，再逐页绘制。
+
+书签由标题生成，标题跳级时挂到最近的上级。书签的目标只写页码，因为带位置的目标会让阅读器放大到那一小块。
+
+新文件先写到临时位置，全部成功后才替换原来的文件，所以取消或出错时原文件不变。
+
+把多篇文章合成一个 PDF 时，只有调用方知道完整的页序，所以上面每一步都可以单独使用：`pdfMarks(placePrefix:link:)` 收集每一页的链接和跳转位置，前缀避免不同文章重名；`CGContext` 的 `addPDFMarks` 和 `setPDFBookmarks` 负责写入；`headings()` 和 `PDFBookmark.tree(of:)` 提供书签。
 
 ## 代码组织
 
