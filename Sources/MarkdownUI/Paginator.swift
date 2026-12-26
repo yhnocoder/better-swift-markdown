@@ -30,7 +30,7 @@ public final class MarkdownPaginator: Sendable {
   let queue = LayoutQueue()
   private let state = Mutex(Pagination())
   private let recent = RecentPages()
-  private let known: [MarkdownPosition: [KnownPage]]
+  private let known: Mutex<[MarkdownPosition: [KnownPage]]>
 
   public convenience init(_ flow: MarkdownFlow, template: @escaping @Sendable (Int) -> PageTemplate) {
     self.init(flow, known: [:], template: template)
@@ -40,7 +40,7 @@ public final class MarkdownPaginator: Sendable {
     _ flow: MarkdownFlow, known: [MarkdownPosition: [KnownPage]], template: @escaping @Sendable (Int) -> PageTemplate
   ) {
     self.flow = flow
-    self.known = known
+    self.known = Mutex(known)
     self.template = template
   }
 
@@ -83,7 +83,7 @@ public final class MarkdownPaginator: Sendable {
         return nil
       }
       guard self.flow.holds(start) else {
-        self.state.withLock { $0.goBack(to: index - 1) }
+        self.goBack(to: index - 1)
         return nil
       }
       if let page = self.recent.page(index) { return .found(try work(page)) }
@@ -119,6 +119,11 @@ public final class MarkdownPaginator: Sendable {
     return state.withLock { $0.page(holding: place, isFloat: isFloat) }
   }
 
+  private func goBack(to page: Int) {
+    known.withLock { $0 = [:] }
+    state.withLock { $0.goBack(to: page) }
+  }
+
   func goOn(from saved: Pagination) {
     state.withLock { if saved.records.count >= $0.records.count { $0 = saved } }
   }
@@ -151,7 +156,7 @@ public final class MarkdownPaginator: Sendable {
     if isFinished { return false }
     if let page = try knownPage(index, from: start, cancellation) { return add(page) }
     guard flow.holds(start) else {
-      state.withLock { $0.goBack(to: index - 1) }
+      goBack(to: index - 1)
       return true
     }
     let filled = try fill(index, from: start, cancellation)
@@ -165,7 +170,9 @@ public final class MarkdownPaginator: Sendable {
   func knownPage(
     _ index: Int, from start: MarkdownPosition, _ cancellation: Cancellation
   ) throws -> KnownPage? {
-    guard var page = try known[start]?.first(where: { try hasSameRegions($0, at: index, cancellation) }) else {
+    guard
+      var page = try known.withLock({ $0[start] })?.first(where: { try hasSameRegions($0, at: index, cancellation) })
+    else {
       return nil
     }
     page.record.searchedThrough += index - page.index
@@ -195,7 +202,7 @@ public final class MarkdownPaginator: Sendable {
         isFinished: laidOut.isFinished && i == laidOut.records.count - 1)
     }
     let moves = BlockMoves(from: self.flow, to: flow)
-    let waiting = laidOut.isFinished ? [] : self.known.values.flatMap(\.self)
+    let waiting = laidOut.isFinished ? [] : self.known.withLock { $0.values.flatMap(\.self) }
     let known = (pages + waiting).compactMap { $0.moved(by: moves) }
     return MarkdownPaginator(flow, known: Dictionary(grouping: known, by: \.start), template: template)
   }

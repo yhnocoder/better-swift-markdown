@@ -245,6 +245,16 @@ struct SavedPaginationTests {
       #expect(paginator.pagesLaidOut == index + 1)
       try await paginator.layoutAll()
       #expect(paginator.pagination == pagination)
+
+      let restored = MarkdownPaginator(Self.flow(), template: Self.template)
+      try await restored.restore(SavedPagination(inputs: inputs, damaged), resourcesVersion: "1")
+      let updated = restored.updating(
+        to: restored.flow.updating(to: MarkdownDocument(Self.source + "!"), info: nil, rule: Self.rule))
+      let anew = MarkdownPaginator(Self.flow(Self.source + "!"), template: Self.template)
+      #expect(try await updated.page(at: index)?.fullDump == anew.page(at: index)?.fullDump)
+      try await updated.layoutAll()
+      try await anew.layoutAll()
+      #expect(updated.pagination == anew.pagination)
     }
   }
 
