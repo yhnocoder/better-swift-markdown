@@ -224,6 +224,16 @@ struct FlowRuleTests {
     }
   }
 
+  @Test(arguments: [2, 3]) func otherFloatsAreNotCountedInALead(_ lead: Int) {
+    let source = "\(text(0))\n\n![](small.png)\n\n\(text(1))\n\n![](small.png)\n\n![](small.png)\n\n\(text(2))"
+    let flow = flow("\(source)\n\n![](small.png)\n\n\(text(3))") { _ in
+      var rule = BlockRule()
+      rule.placement = .top(maximumLead: lead)
+      return rule
+    }
+    #expect(flow.fill(region(300, 400)).images.count == lead + 1)
+  }
+
   @Test func deferredFloatsWaitAndThenArePlaced() {
     let flow = flow("![](small.png)\n\n" + text(0)) { _ in
       var rule = BlockRule()

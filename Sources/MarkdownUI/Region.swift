@@ -2,8 +2,8 @@ import CoreGraphics
 import Foundation
 import TypesetCore
 
-public struct MarkdownRegion: Sendable, Hashable {
-  public struct Column: Sendable, Hashable {
+public struct MarkdownRegion: Sendable, Hashable, Codable {
+  public struct Column: Sendable, Hashable, Codable {
     public var x: CGFloat
     public var width: CGFloat
 
@@ -37,7 +37,7 @@ public struct MarkdownRegion: Sendable, Hashable {
   }
 }
 
-public enum Balance: Sendable, Hashable {
+public enum Balance: Sendable, Hashable, Codable {
   case never
   case atEnd
   case always
@@ -72,7 +72,7 @@ public struct OversizedItem: Sendable, Hashable {
 }
 
 public struct RelaxedRule: Sendable, Hashable {
-  public enum Rule: Sendable, Hashable {
+  public enum Rule: Sendable, Hashable, Codable {
     case keepTogether
     case headingWithBody
     case paragraphLines

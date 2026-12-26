@@ -41,6 +41,12 @@ struct BlockLeaves {
 
   init(_ block: PreparedBlock) { add(block, (0, 0)) }
 
+  mutating func moveSource(by distance: Int) {
+    for i in leaves.indices { leaves[i].moveSource(by: distance) }
+    for i in covers.indices { covers[i].moveSource(by: distance) }
+    for i in tables.indices { tables[i].moveSource(by: distance) }
+  }
+
   private var source = 0..<0
 
   private typealias Insets = (left: CGFloat, right: CGFloat)

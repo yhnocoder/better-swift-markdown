@@ -82,6 +82,27 @@ struct FlowQueryTests {
     #expect(page.hit(CGPoint(x: 8, y: third.y)) == .task(nth: 2))
   }
 
+  @Test func everyFormulaIsListedWhereItIsDrawn() throws {
+    let rows = (0..<12).map { "| $a_{\($0)}$ | text |" }.joined(separator: "\n")
+    let source = "One $x$ and $y$.\n\n$$\nz^2\n$$\n\n| $h$ | b |\n|---|---|\n\(rows)\n\nLast $w$."
+    let pages = Pages(FlowTests.flow(source)) { _ in MarkdownRegion(width: 300, height: 180) }.fragments
+    let formulas = pages.flatMap(\.formulas)
+    let shown = formulas.filter { !$0.isRepeated }.map {
+      (source as NSString).substring(with: NSRange(location: $0.source.lowerBound, length: $0.source.count))
+    }
+    let cells = (0..<12).map { "$a_{\($0)}$" }
+    let written = shown.map { $0.filter { !$0.isNewline } }
+    #expect(written == ["$x$", "$y$", "$$z^2$$", "$h$"] + cells + ["$w$"])
+    let repeated = formulas.filter(\.isRepeated).count
+    let headers = pages.filter { $0.lines.contains(where: \.isRepeated) }.count
+    #expect(repeated == headers && repeated > 0)
+    for page in pages {
+      for formula in page.formulas {
+        #expect(page.formula(at: CGPoint(x: formula.frame.midX, y: formula.frame.midY)) == formula)
+      }
+    }
+  }
+
   @Test func tasksAreCountedAcrossRegions() throws {
     let list = (0..<9).map { "- [ ] t\($0)" }.joined(separator: "\n")
     let pages = Pages(FlowTests.flow(list + "\n\ntext\n\n" + list)) { _ in

@@ -84,10 +84,10 @@ final class ColumnRows {
     case explicitBreak(Break)
   }
 
-  private let flow: MarkdownFlow
+  private let flow: FlowReader
   private let column: ColumnSpace
   private let later: [ColumnSpace]
-  private let limit: Int
+  private let limit: Int?
   private let keepsBlocksWhole: Bool
   private let isForced: Bool
   private let elsewhere: Set<Int>
@@ -103,7 +103,7 @@ final class ColumnRows {
   private(set) var tooLarge: OversizedItem?
 
   init(
-    _ flow: MarkdownFlow, from cursor: TextCursor, in column: ColumnSpace, later: [ColumnSpace] = [], limit: Int,
+    _ flow: FlowReader, from cursor: TextCursor, in column: ColumnSpace, later: [ColumnSpace] = [], limit: Int?,
     elsewhere: Set<Int> = [], sides: [Int] = [], ownRowFigures: Set<Int> = [], keepsBlocksWhole: Bool = false,
     isForced: Bool = false
   ) {
@@ -141,13 +141,20 @@ final class ColumnRows {
   private func makeRow(at top: CGFloat) -> FlowRow? {
     while true {
       if let made = leafRows, made.at < made.rows.count { return nextRow(at: top) }
-      if cursor.block >= limit {
+      flow.reach(cursor.block)
+      if flow.isOver(at: cursor.block, limit: limit) {
         if leaveSidesOnTheirOwnRows() { continue }
         end = (cursor, .limit)
         return nil
       }
       let block = cursor.block
       if cursor.isAtBlockStart {
+        let rule = flow.rule(of: block).breakBefore
+        if rule != .none, !rows.isEmpty {
+          if leaveSidesOnTheirOwnRows() { continue }
+          end = (cursor, .explicitBreak(rule))
+          return nil
+        }
         switch ownRowFigures.contains(block) ? .inline : flow.placement(of: block) {
         case .inline: break
         case .top, .bottom:
@@ -161,12 +168,6 @@ final class ColumnRows {
           if !elsewhere.contains(block) { waitingSides.append(block) }
           cursor = TextCursor(block: block + 1)
           continue
-        }
-        let rule = flow.rules[block].breakBefore
-        if rule != .none, !rows.isEmpty {
-          if leaveSidesOnTheirOwnRows() { continue }
-          end = (cursor, .explicitBreak(rule))
-          return nil
         }
       }
       beginLeaf(at: top)
@@ -377,7 +378,7 @@ final class ColumnRows {
   }
 
   private func source(of row: Row, _ leaf: Leaf) -> Range<Int> {
-    guard let (text, line) = row.line else { return leaf.source }
+    guard let (text, line) = row.line, text.caret else { return leaf.source }
     let ends = text.display.sourceEnds
     guard line.range.length > 0, let last = ends[safe: NSMaxRange(line.range) - 1] else {
       return text.display.endSource..<text.display.endSource
@@ -389,7 +390,7 @@ final class ColumnRows {
   private func addRules(
     to row: inout FlowRow, _ facts: FlowBlock.LeafFacts, _ leaf: Leaf, in block: FlowBlock, isLastOfLeaf: Bool
   ) {
-    let rule = flow.rules[row.start.block]
+    let rule = flow.rule(of: row.start.block)
     let isLastOfBlock = row.next.isAtBlockStart
     if facts.isParagraph { row.facts.paragraph = row.start.block << 24 | row.start.leaf }
     if facts.role == .heading { row.facts.linesNeededAfter = flow.options.keep.linesAfterHeading }
@@ -415,12 +416,13 @@ extension TextCursor {
   var isAtBlockStart: Bool { leaf == 0 && position == nil }
 }
 
-extension MarkdownFlow {
-  func figure(_ block: Int, in size: ColumnSize) -> SetFigure {
+extension SetFigure {
+  init(_ block: Int, of flow: MarkdownFlow, in size: ColumnSize) {
     let column = ColumnSpace(
       x: 0, top: 0, width: size.width, height: .infinity, fullHeight: size.height, isLastInRegion: true)
     let made = ColumnRows(
-      self, from: TextCursor(block: block), in: column, limit: block + 1, ownRowFigures: [block], isForced: true)
+      FlowReader(flow), from: TextCursor(block: block), in: column, limit: block + 1, ownRowFigures: [block],
+      isForced: true)
     var bottom = 0.0
     var fit = RowFit.natural
     while let row = made.row(at: made.rows.count, top: CGFloat(bottom)) {
@@ -429,6 +431,6 @@ extension MarkdownFlow {
       bottom += above + facts.padding.above + facts.height + facts.padding.below
       fit = fit.worse(row.row.fit)
     }
-    return SetFigure(rows: made.rows, size: CGSize(width: size.width, height: CGFloat(bottom)), fit: fit)
+    self.init(rows: made.rows, size: CGSize(width: size.width, height: CGFloat(bottom)), fit: fit)
   }
 }

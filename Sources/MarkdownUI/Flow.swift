@@ -4,49 +4,57 @@ import MarkdownCore
 import TypesetCore
 
 public final class MarkdownFlow: @unchecked Sendable {
-  public let document: MarkdownDocument
-  public let typography: MarkdownTypography
-  public let options: FlowOptions
-  let rules: [BlockRule]
-  let greatestLead: Int
-  private let resources: MarkdownResources
-  private let info: MDLayoutInfo?
-  private let counters: [BlockCounters]
+  let inputs: FlowInputs
+  let counters: [BlockCounters]
+  private(set) var ids: [BlockID] = []
+  private(set) var farthestLead: [Int] = []
   private let gaps: BlockGaps
   private let edges: [BlockGaps.Edges]
   private let lock = NSLock()
   private var prepared: [FlowBlock?]
+  private var kept: [KeptBlock?]
   private var rowsMade = RecentValues<RowKey, LeafRows>()
   private var tablesSet = RecentValues<TableKey, SetTable>()
+  private var figuresSet = RecentValues<FigureKey, SetFigure>()
 
-  public init(
+  public var document: MarkdownDocument { inputs.document }
+  public var typography: MarkdownTypography { inputs.typography }
+  public var options: FlowOptions { inputs.options }
+  var rules: [BlockRule] { inputs.rules }
+  var resources: MarkdownResources { inputs.resources }
+  var info: MDLayoutInfo? { inputs.info }
+
+  public convenience init(
     _ document: MarkdownDocument, typography: MarkdownTypography, resources: MarkdownResources,
     info: MDLayoutInfo? = nil, options: FlowOptions = FlowOptions(),
     rule: @Sendable (MDBlock) -> BlockRule = { _ in BlockRule() }
   ) {
-    self.document = document
-    self.typography = typography
-    self.resources = resources
-    self.info = info
-    self.options = options
-    let rules = document.blocks.map(rule)
-    self.rules = rules
-    greatestLead = rules.reduce(0) { most, rule in
-      switch rule.placement {
-      case .top(let lead), .bottom(let lead): max(most, min(lead, document.blocks.count))
-      case .inline, .wrap: most
-      }
-    }
+    let inputs = FlowInputs(
+      document: document, typography: typography, resources: resources, info: info, options: options,
+      rules: document.blocks.map(rule))
+    self.init(inputs) { $0.document.blocks.map { _ in .new() } }
+  }
+
+  init(_ inputs: FlowInputs, ids: (MarkdownFlow) -> [BlockID]) {
+    self.inputs = inputs
+    let (document, typography, resources, info) = (
+      inputs.document, inputs.typography, inputs.resources, inputs.info
+    )
     var count = BlockCounter(drawsDiagram: { Self.draws($0, resources, typography, info) })
-    counters = document.blocks.map { block in
-      defer { count.add(block) }
-      return count.counters
-    }
+    counters =
+      [count.counters]
+      + document.blocks.map { block in
+        count.add(block)
+        return count.counters
+      }
     gaps = BlockGaps(typography, resources)
-    edges = zip(document.blocks, rules).map { block, rule in
+    edges = zip(document.blocks, inputs.rules).map { block, rule in
       BlockGaps(typography.overriding(rule.paragraph, for: block), resources).edges(block)
     }
     prepared = Array(repeating: nil, count: document.blocks.count)
+    kept = Array(repeating: nil, count: document.blocks.count)
+    farthestLead = Self.farthestLeads(document.blocks.indices.map { placement(of: $0).maximumLead })
+    self.ids = ids(self)
   }
 
   private static func draws(
@@ -73,9 +81,18 @@ public final class MarkdownFlow: @unchecked Sendable {
   }
 
   func placement(of block: Int) -> Placement {
-    guard isFigure(block) else { return .inline }
-    if case .wrap = rules[block].placement, rules[block].span == .all { return .inline }
-    return rules[block].placement
+    let rule = rules[block]
+    let isAllowed =
+      switch rule.placement {
+      case .inline: true
+      case .top, .bottom: isFigure(block) || isTable(block)
+      case .wrap: isFigure(block) && rule.span == .column
+      }
+    return isAllowed ? rule.placement : .inline
+  }
+
+  func isTable(_ block: Int) -> Bool {
+    if case .table = document.blocks[block].kind { true } else { false }
   }
 
   func hasRoom(beside width: CGFloat, _ spacing: CGFloat, in column: CGFloat) -> Bool {
@@ -91,18 +108,37 @@ public final class MarkdownFlow: @unchecked Sendable {
   func block(_ i: Int) -> FlowBlock {
     if let ready = lock.withLock({ prepared[i] }) { return ready }
     let block = document.blocks[i]
+    if let kept = lock.withLock({ kept[i] }) { return keep(kept.moved(to: block.range.lowerBound), at: i) }
     let rule = rules[i]
     var preparer = BlockPreparer(
       typography: typography.overriding(rule.paragraph, for: block), resources: resources, info: info,
       source: document.source, counters: counters[i])
     preparer.wrapsCode = options.overflow == .fit
     preparer.figureStyle = FigureStyle(maximumSize: rule.maximumSize, captionPrefix: rule.captionPrefix)
-    let made = FlowBlock(preparer.top(block))
-    return lock.withLock {
+    return keep(FlowBlock(preparer.top(block)), at: i)
+  }
+
+  private func keep(_ made: FlowBlock, at i: Int) -> FlowBlock {
+    lock.withLock {
       if let ready = prepared[i] { return ready }
       prepared[i] = made
+      kept[i] = nil
       return made
     }
+  }
+
+  func takeBlocks(from old: MarkdownFlow) {
+    let placeOfID = Dictionary(uniqueKeysWithValues: zip(old.ids, old.ids.indices))
+    let blocks = old.lock.withLock {
+      zip(old.document.blocks, zip(old.prepared, old.kept)).map { block, made in
+        made.0.map { KeptBlock(content: $0, start: block.range.lowerBound) } ?? made.1
+      }
+    }
+    let taken = ids.indices.map { i -> KeptBlock? in
+      guard let from = placeOfID[ids[i]] else { return nil }
+      return counters[i].numbersAlike(old.counters[from], for: document.blocks[i]) ? blocks[from] : nil
+    }
+    lock.withLock { kept = taken }
   }
 
   private struct TableKey: Hashable {
@@ -118,6 +154,19 @@ public final class MarkdownFlow: @unchecked Sendable {
     let start: LeafPosition?
     let width: CGFloat
     let height: CGFloat?
+  }
+
+  private struct FigureKey: Hashable {
+    let block: Int
+    let size: ColumnSize
+  }
+
+  func figure(_ block: Int, in size: ColumnSize) -> SetFigure {
+    let key = FigureKey(block: block, size: size)
+    if let set = lock.withLock({ figuresSet[key] }) { return set }
+    let set = SetFigure(block, of: self, in: size)
+    lock.withLock { figuresSet[key] = set }
+    return set
   }
 
   func table(_ index: Int, of block: Int, in width: CGFloat) -> (PreparedTable, SetTable) {
@@ -259,6 +308,12 @@ struct BlockCounter {
       if let caption = table.caption { add(caption.inlines) }
     case .math, .rule, .html: break
     }
+  }
+
+  static func counters(of block: MDBlock) -> BlockCounters {
+    var count = BlockCounter { _ in true }
+    count.add(block)
+    return count.counters
   }
 
   private mutating func add(_ inlines: [MDInline]) {

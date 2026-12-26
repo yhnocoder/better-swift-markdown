@@ -3,6 +3,7 @@ import Foundation
 // The Markdown component's benches, without a window, each printing one JSON object (thread CPU or wall time, see each):
 //   MarkdownBench --editor               what a key costs while a 1200-paragraph Note is edited (EditorBench)
 //   MarkdownBench --notes                the synthetic Notes laid out and drawn, light and dark (NotesBench)
+//   MarkdownBench --pages                a long text paginated, saved, opened again and edited (PagesBench)
 //   MarkdownBench --write-notes <folder> writes the synthetic Notes and their pictures there (for the web side)
 //   MarkdownBench --write-editor-note <file>  writes --editor's 1200-paragraph Note there (for the web side)
 //   MarkdownBench --hold notes|editor    the forty Notes laid out and drawn at 2x (or the 1200-paragraph Note open for
@@ -22,6 +23,17 @@ if args.contains("--editor") {
   print(
     String(
       decoding: try JSONSerialization.data(withJSONObject: out, options: [.sortedKeys, .prettyPrinted]), as: UTF8.self))
+} else if args.contains("--pages") {
+  Task.detached {
+    do {
+      try await PagesBench.run()
+      exit(0)
+    } catch {
+      FileHandle.standardError.write(Data("\(error)\n".utf8))
+      exit(1)
+    }
+  }
+  dispatchMain()
 } else if let i = args.firstIndex(of: "--write-notes"), i + 1 < args.count {
   try SyntheticNotes.write(to: URL(filePath: args[i + 1]))
   print("wrote \(args[i + 1])")
@@ -42,6 +54,7 @@ if args.contains("--editor") {
   let out = try Hold.first()
   print(String(decoding: try JSONSerialization.data(withJSONObject: out, options: [.sortedKeys]), as: UTF8.self))
 } else {
-  FileHandle.standardError.write(Data("usage: MarkdownBench --editor | --notes | --write-notes <folder>\n".utf8))
+  let usage = "usage: MarkdownBench --editor | --notes | --pages | --write-notes <folder>\n"
+  FileHandle.standardError.write(Data(usage.utf8))
   exit(2)
 }

@@ -82,6 +82,19 @@ editor.delegate = self   // MarkdownEditorDelegate: the text as edited, size cha
 
 `BlockLayout` can also be drawn without an editor, into any `CGContext`, at any scale.
 
+The same text on pages, laid out away from the main thread, and as a PDF:
+
+```swift
+let flow = MarkdownFlow(doc, typography: theme.typography, resources: myResources)
+let book = MarkdownPaginator(
+  flow, page: CGSize(width: 595, height: 842), margins: .facing(top: 60, bottom: 60, inside: 70, outside: 45),
+  columns: 2, gap: 20)
+let page = try await book.page(at: 0)   // draws itself, and answers hits and selections
+try await book.writePDF(to: url, palette: theme.palette) { slot in myPictures[slot.src] }
+```
+
+`docs/region-layout.md` (in Chinese) says how regions, columns, floating figures and tables, and updates after an edit work.
+
 ## What the host gives
 
 - **`MarkdownResources`**: image sizes (read before layout, never waited on), what a `[[reference]]` points at,

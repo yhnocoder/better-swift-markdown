@@ -1,11 +1,11 @@
 import CoreGraphics
 
-public enum Overflow: Sendable, Hashable {
+public enum Overflow: Sendable, Hashable, Codable {
   case fit
   case allow
 }
 
-public struct KeepRules: Sendable, Hashable {
+public struct KeepRules: Sendable, Hashable, Codable {
   public var linesAtColumnTop: Int
   public var linesAtColumnBottom: Int
   public var linesAtRegionTop: Int
@@ -24,7 +24,7 @@ public struct KeepRules: Sendable, Hashable {
   }
 }
 
-public struct MinimumScales: Sendable, Hashable {
+public struct MinimumScales: Sendable, Hashable, Codable {
   public var image: CGFloat
   public var diagram: CGFloat
   public var math: CGFloat
@@ -44,7 +44,7 @@ public struct MinimumScales: Sendable, Hashable {
   init(all scale: CGFloat) { self.init(image: scale, diagram: scale, math: scale, table: scale, inline: scale) }
 }
 
-public struct FlowOptions: Sendable, Hashable {
+public struct FlowOptions: Sendable, Hashable, Codable {
   public var overflow: Overflow
   public var keep: KeepRules
   public var minimumScales: MinimumScales
@@ -63,19 +63,19 @@ public struct FlowOptions: Sendable, Hashable {
   }
 }
 
-public enum Break: Sendable, Hashable {
+public enum Break: Sendable, Hashable, Codable {
   case none
   case column
   case region
 }
 
-public enum Span: Sendable, Hashable {
+public enum Span: Sendable, Hashable, Codable {
   case column
   case all
 }
 
-public enum Placement: Sendable, Hashable {
-  public enum Side: Sendable, Hashable {
+public enum Placement: Sendable, Hashable, Codable {
+  public enum Side: Sendable, Hashable, Codable {
     case left, right
   }
   case inline
@@ -84,8 +84,8 @@ public enum Placement: Sendable, Hashable {
   case wrap(side: Side, width: CGFloat, spacing: CGFloat)
 }
 
-public struct CaptionPrefix: Sendable, Hashable {
-  public enum Color: Sendable, Hashable {
+public struct CaptionPrefix: Sendable, Hashable, Codable {
+  public enum Color: Sendable, Hashable, Codable {
     case caption, text, accent, link
   }
   public var text: String
@@ -101,7 +101,7 @@ public struct CaptionPrefix: Sendable, Hashable {
   }
 }
 
-public struct BlockRule: Sendable, Hashable {
+public struct BlockRule: Sendable, Hashable, Codable {
   public var breakBefore = Break.none
   public var keepTogether = false
   public var keepWithNext = false

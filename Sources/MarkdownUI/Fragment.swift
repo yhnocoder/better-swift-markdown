@@ -35,19 +35,23 @@ public final class MarkdownFragment: @unchecked Sendable {
   public let columnFrames: [CGRect]
   public let images: [MarkdownImageSlot]
   let region: MarkdownRegion
+  let following: MarkdownRegion
   let stacks: [BuiltStack]
   let flow: MarkdownFlow
   var items: [Item] { stacks.map(\.item) }
 
   public var isEmpty: Bool { stacks.isEmpty }
+  var floats: [Int] { stacks.filter { !$0.isText }.flatMap(\.blocks).map(\.block) }
+  var hasText: Bool { stacks.contains(where: \.isText) }
   public var isFinished: Bool { endReason == .finished }
 
   init(
-    _ flow: MarkdownFlow, _ region: MarkdownRegion, from start: MarkdownPosition, _ state: FillState,
-    usedHeight: CGFloat, endReason: EndReason, waiting: [OversizedItem] = []
+    _ flow: MarkdownFlow, _ region: MarkdownRegion, _ following: MarkdownRegion, from start: MarkdownPosition,
+    _ state: FillState, usedHeight: CGFloat, endReason: EndReason, waiting: [OversizedItem] = []
   ) {
     self.flow = flow
     self.region = region
+    self.following = following
     self.start = start
     self.usedHeight = usedHeight
     self.endReason = endReason
@@ -162,7 +166,7 @@ struct BuiltStack {
           source: row.source, block: row.start.block, column: stack.column,
           frame: row.frame(from: top, to: placer.outerBottom, in: stack),
           baseline: row.row.line.map { stack.origin.y + top + ($0.line.origin.y - $0.line.top) * row.scale },
-          isBodyLine: row.countsAsBodyLine, isRepeated: false,
+          isBodyLine: stack.isText && row.countsAsBodyLine, isRepeated: false,
           isDrawnWhole: row.isDrawnWhole, isFormula: row.isFormula))
       for _ in 0..<row.closing { placer.close() }
       if i == stack.rows.count - 1 {
@@ -220,7 +224,9 @@ extension MarkdownFlow {
     _ region: MarkdownRegion, from start: MarkdownPosition = .start, following: MarkdownRegion? = nil,
     minimumStartLines: Int = 0, floats: FloatPolicy = .place, oversized: OversizedPolicy = .stop
   ) -> MarkdownFragment {
-    RegionFilling(flow: self, region: region, following: following ?? region, floats: floats, oversized: oversized)
-      .fill(from: start, minimumStartLines: minimumStartLines)
+    RegionFilling(
+      flow: FlowReader(self), region: region, following: following ?? region, floats: floats, oversized: oversized
+    )
+    .fill(from: start, minimumStartLines: minimumStartLines)
   }
 }

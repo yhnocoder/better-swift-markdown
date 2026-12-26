@@ -11,6 +11,7 @@ extension MarkdownFragment {
   public struct Formula: Sendable, Hashable {
     public let source: Range<Int>
     public let frame: CGRect
+    public let isRepeated: Bool
   }
 
   public struct BreakPlace: Sendable, Hashable {
@@ -61,11 +62,41 @@ extension MarkdownFragment {
       guard case .text(let text) = item, let atom = text.atom(at: space.toInner(point)),
         case .math = atom.box.content
       else { return }
-      found = Formula(source: atom.source, frame: space.toOuter(atom.frame))
+      found = Formula(source: atom.source, frame: space.toOuter(atom.frame), isRepeated: space.isRepeated)
     }
-    return found
-      ?? lines.first { $0.isFormula && $0.frame.contains(point) }
-      .map { Formula(source: $0.source, frame: $0.frame) }
+    return found ?? displayFormulas.first { $0.frame.contains(point) }
+  }
+
+  public var formulas: [Formula] {
+    var inline: [Formula] = []
+    items.forEach(in: LocalSpace()) { item, space in
+      guard case .text(let text) = item else { return }
+      for atom in text.lines.flatMap(text.atoms) {
+        guard case .math = atom.box.content else { continue }
+        inline.append(
+          Formula(source: atom.source, frame: space.toOuter(atom.frame), isRepeated: space.isRepeated))
+      }
+    }
+    return (inline + displayFormulas).sorted { $0.source.lowerBound < $1.source.lowerBound }
+  }
+
+  private var displayFormulas: [Formula] {
+    lines.filter(\.isFormula).map { Formula(source: $0.source, frame: $0.frame, isRepeated: $0.isRepeated) }
+  }
+
+  public var headings: [MarkdownHeading] {
+    flow.document.blocks[textBlocks].filter { shows($0.range.lowerBound) }.compactMap(flow.heading)
+  }
+
+  private var textBlocks: Range<Int> { start.text.block..<min(flow.count, end.text.block + 1) }
+
+  public func shows(_ offset: Int) -> Bool {
+    guard let block = flow.block(holding: offset) else { return false }
+    if floats.contains(block) { return true }
+    guard !start.placedAhead.contains(block), !end.pending.contains(block), textBlocks.contains(block),
+      let place = flow.place(of: offset)
+    else { return false }
+    return place.isAtOrAfter(start.text) && !place.isAtOrAfter(end.text)
   }
 
   public func breakPlaces() -> [BreakPlace] {
@@ -99,8 +130,10 @@ extension MarkdownFragment {
     guard let column = region.columns.first else { return nil }
     let space = ColumnSpace(
       x: 0, top: 0, width: column.width, height: .infinity, fullHeight: region.height, isLastInRegion: true)
+    let reader = FlowReader(flow)
+    reader.enter(following, following: following, from: end)
     return ColumnRows(
-      flow, from: end.text, in: space, limit: flow.count, elsewhere: Set(end.pending + end.placedAhead)
+      reader, from: end.text, in: space, limit: flow.count, elsewhere: Set(end.pending + end.placedAhead)
     ).row(at: 0, top: 0)
   }
 }
