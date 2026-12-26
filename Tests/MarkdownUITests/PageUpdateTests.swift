@@ -35,7 +35,7 @@ struct RandomText {
   mutating func block() -> String {
     made += 1
     let words = { (count: Int) in (0..<count).map { "w\($0)" }.joined(separator: " ") }
-    switch number(0...13) {
+    switch number(0...15) {
     case 0: return "# Heading \(made)"
     case 1: return "## Wide heading \(made)"
     case 2, 3: return "![top\(number(0...4))](small.png)"
@@ -47,6 +47,10 @@ struct RandomText {
     case 9: return "```\ncode \(made)\n\(words(30))\n```"
     case 10: return "Same words."
     case 11: return "Break \(["region", "column"][number(0...1)]) \(words(8))"
+    case 12, 13:
+      let place = ["top\(number(0...4))", "foot\(number(0...3))", "topwide\(number(0...3))"][number(0...2)]
+      let rows = (0..<number(1...24)).map { "\n| r\($0) | \(words(number(1...6))) |" }.joined()
+      return "| \(place) | b |\n|---|---|\(rows)"
     default: return "Text \(made) \(words(number(1...70)))"
     }
   }
@@ -64,19 +68,24 @@ struct RandomText {
   }
 }
 
+extension MDTable {
+  var name: String { rows.first?.first?.text.string ?? "" }
+}
+
 @Suite(.timeLimit(.minutes(1)))
 struct PageUpdateTests {
   static let rule: @Sendable (MDBlock) -> BlockRule = { block in
     var rule = BlockRule()
-    if let image = block.onlyImage {
-      let lead = Int(image.alt.filter(\.isNumber)) ?? 0
-      if image.alt.hasPrefix("top") { rule.placement = .top(maximumLead: lead) }
-      if image.alt.hasPrefix("foot") { rule.placement = .bottom(maximumLead: lead) }
-      if image.alt.hasPrefix("side") { rule.placement = .wrap(side: .left, width: 60, spacing: 8) }
-      if image.alt.contains("wide") { rule.span = .all }
+    let text = block.plainText()
+    let tableName: String? = if case .table(let table) = block.kind { table.name } else { nil }
+    if let name = block.onlyImage?.alt ?? tableName {
+      let lead = Int(name.filter(\.isNumber)) ?? 0
+      if name.hasPrefix("top") { rule.placement = .top(maximumLead: lead) }
+      if name.hasPrefix("foot") { rule.placement = .bottom(maximumLead: lead) }
+      if name.hasPrefix("side") { rule.placement = .wrap(side: .left, width: 60, spacing: 8) }
+      if name.contains("wide") { rule.span = .all }
       return rule
     }
-    let text = block.plainText()
     if text.hasPrefix("Wide") { rule.span = .all }
     if text.hasPrefix("Break region") { rule.breakBefore = .region }
     if text.hasPrefix("Break column") { rule.breakBefore = .column }

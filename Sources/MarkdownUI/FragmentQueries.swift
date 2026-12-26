@@ -92,8 +92,10 @@ extension MarkdownFragment {
 
   public func shows(_ offset: Int) -> Bool {
     guard let block = flow.block(holding: offset) else { return false }
-    if flow.placement(of: block) != .inline { return blockFrames.contains { $0.block == block } }
-    guard textBlocks.contains(block), let place = flow.place(of: offset) else { return false }
+    if floats.contains(block) { return true }
+    guard !start.placedAhead.contains(block), !end.pending.contains(block), textBlocks.contains(block),
+      let place = flow.place(of: offset)
+    else { return false }
     return place.isAtOrAfter(start.text) && !place.isAtOrAfter(end.text)
   }
 
@@ -128,8 +130,10 @@ extension MarkdownFragment {
     guard let column = region.columns.first else { return nil }
     let space = ColumnSpace(
       x: 0, top: 0, width: column.width, height: .infinity, fullHeight: region.height, isLastInRegion: true)
+    let reader = FlowReader(flow)
+    reader.enter(following, following: following, from: end)
     return ColumnRows(
-      FlowReader(flow), from: end.text, in: space, limit: flow.count, elsewhere: Set(end.pending + end.placedAhead)
+      reader, from: end.text, in: space, limit: flow.count, elsewhere: Set(end.pending + end.placedAhead)
     ).row(at: 0, top: 0)
   }
 }

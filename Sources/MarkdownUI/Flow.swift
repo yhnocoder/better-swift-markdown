@@ -8,7 +8,6 @@ public final class MarkdownFlow: @unchecked Sendable {
   let counters: [BlockCounters]
   private(set) var ids: [BlockID] = []
   private(set) var farthestLead: [Int] = []
-  private(set) var textBlocks: [Int] = []
   private let gaps: BlockGaps
   private let edges: [BlockGaps.Edges]
   private let lock = NSLock()
@@ -53,9 +52,7 @@ public final class MarkdownFlow: @unchecked Sendable {
     }
     prepared = Array(repeating: nil, count: document.blocks.count)
     kept = Array(repeating: nil, count: document.blocks.count)
-    let leads = document.blocks.indices.map(maximumLead)
-    farthestLead = Self.farthestLeads(leads)
-    textBlocks = Self.textBlocks(before: leads)
+    farthestLead = Self.farthestLeads(document.blocks.indices.map { placement(of: $0).maximumLead })
     self.ids = ids(self)
   }
 
@@ -83,9 +80,18 @@ public final class MarkdownFlow: @unchecked Sendable {
   }
 
   func placement(of block: Int) -> Placement {
-    guard isFigure(block) else { return .inline }
-    if case .wrap = rules[block].placement, rules[block].span == .all { return .inline }
-    return rules[block].placement
+    let rule = rules[block]
+    let isAllowed =
+      switch rule.placement {
+      case .inline: true
+      case .top, .bottom: isFigure(block) || isTable(block)
+      case .wrap: isFigure(block) && rule.span == .column
+      }
+    return isAllowed ? rule.placement : .inline
+  }
+
+  func isTable(_ block: Int) -> Bool {
+    if case .table = document.blocks[block].kind { true } else { false }
   }
 
   func hasRoom(beside width: CGFloat, _ spacing: CGFloat, in column: CGFloat) -> Bool {

@@ -87,7 +87,7 @@ final class ColumnRows {
   private let flow: FlowReader
   private let column: ColumnSpace
   private let later: [ColumnSpace]
-  private let limit: Int
+  private let limit: Int?
   private let keepsBlocksWhole: Bool
   private let isForced: Bool
   private let elsewhere: Set<Int>
@@ -103,7 +103,7 @@ final class ColumnRows {
   private(set) var tooLarge: OversizedItem?
 
   init(
-    _ flow: FlowReader, from cursor: TextCursor, in column: ColumnSpace, later: [ColumnSpace] = [], limit: Int,
+    _ flow: FlowReader, from cursor: TextCursor, in column: ColumnSpace, later: [ColumnSpace] = [], limit: Int?,
     elsewhere: Set<Int> = [], sides: [Int] = [], ownRowFigures: Set<Int> = [], keepsBlocksWhole: Bool = false,
     isForced: Bool = false
   ) {
@@ -142,7 +142,7 @@ final class ColumnRows {
     while true {
       if let made = leafRows, made.at < made.rows.count { return nextRow(at: top) }
       flow.reach(cursor.block)
-      if cursor.block >= limit {
+      if flow.isOver(at: cursor.block, limit: limit) {
         if leaveSidesOnTheirOwnRows() { continue }
         end = (cursor, .limit)
         return nil

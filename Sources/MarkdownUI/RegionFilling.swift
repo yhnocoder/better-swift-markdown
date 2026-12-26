@@ -91,7 +91,7 @@ struct RegionFilling {
   private struct ColumnWork {
     var column: ColumnSpace
     var later: [ColumnSpace]
-    var limit: Int
+    var limit: Int?
     var elsewhere: Set<Int>
     var sides: [Int] = []
     var keepsBlocksWhole = false
@@ -178,7 +178,7 @@ struct RegionFilling {
 
   private func span(of block: Int) -> Span { flow.rule(of: block).span }
 
-  private func candidates(_ state: FillState, spanning: Span, limit: Int) -> [Int] {
+  private func candidates(_ state: FillState, spanning: Span, limit: Int?) -> [Int] {
     if floats == .deferred, state.cursor != textEnd { return [] }
     flow.reach(state.cursor.block)
     return state.pending.filter { span(of: $0) == spanning }
@@ -186,7 +186,7 @@ struct RegionFilling {
   }
 
   private func figures(
-    _ state: FillState, spanning: Span, column: ColumnSpace, later: [ColumnSpace], limit: Int
+    _ state: FillState, spanning: Span, column: ColumnSpace, later: [ColumnSpace], limit: Int?
   ) -> Figures {
     var out = Figures()
     let isTextDone = state.cursor == textEnd
@@ -198,7 +198,7 @@ struct RegionFilling {
       {
         continue
       }
-      let isForcedIn = isForced && isTextDone && state.stacks.isEmpty && out.isEmpty && !canEverFit(block)
+      let isForcedIn = isForced && isTextDone && state.stacks.isEmpty && out.isEmpty && !flow.canEverFit(block)
       let isAtBottom = if case .bottom = placement { !isForcedIn } else { false }
       let placed = isAtBottom ? state.figuresAtBottom + out.bottom.count : state.figuresAtTop + out.top.count
       let figure = flow.figure(block, in: column.size)
@@ -274,40 +274,21 @@ struct RegionFilling {
     var nextHeight: CGFloat?
   }
 
-  private var laterRegion: [ColumnSpace] {
-    following.columns.enumerated().map { i, column in
-      space(column, of: following, top: 0, height: following.height, isLast: i == following.columns.count - 1)
-    }
-  }
-
-  private func space(_ column: MarkdownRegion.Column, top: CGFloat, height: CGFloat, isLast: Bool) -> ColumnSpace {
-    space(column, of: region, top: top, height: height, isLast: isLast)
-  }
-
-  private func space(
-    _ column: MarkdownRegion.Column, of region: MarkdownRegion, top: CGFloat, height: CGFloat, isLast: Bool
-  ) -> ColumnSpace {
-    ColumnSpace(
-      x: column.x, top: top, width: column.width, height: height, fullHeight: region.height, isLastInRegion: isLast,
-      obstacles: region.exclusions.map { $0.offsetBy(dx: -column.x, dy: -top) }
-        .filter { $0.maxY > 0 && $0.maxX > 0 && $0.minX < column.width })
-  }
-
-  private func fillColumns(from start: FillState, top: CGFloat, height: CGFloat, limit: Int) -> Segment {
+  private func fillColumns(from start: FillState, top: CGFloat, height: CGFloat, limit: Int?) -> Segment {
     var out = Segment(state: start, end: .full, bottom: top)
     let spaces = region.columns.enumerated().map { i, column in
-      space(column, top: top, height: height, isLast: i == region.columns.count - 1)
+      region.space(column, top: top, height: height, isLast: i == region.columns.count - 1)
     }
     var bottomFigures: [(Figures, Int)] = []
     columns: for (i, whole) in spaces.enumerated() {
       let state = out.state
-      let isTextDone = state.cursor.block >= limit
+      let isTextDone = flow.isOver(at: state.cursor.block, limit: limit)
       let rule = isTextDone ? .none : flow.rule(of: state.cursor.block).breakBefore
       if rule == .region, state.cursor.isAtBlockStart, state.lastTextBlock != nil {
         out.end = .explicitBreak
         break
       }
-      let later = Array(spaces[(i + 1)...]) + laterRegion
+      let later = Array(spaces[(i + 1)...]) + following.columnSpaces
       let figures = self.figures(state, spanning: .column, column: whole, later: later, limit: limit)
       if let next = figures.nextHeight { out.nextHeight = min(out.nextHeight ?? .infinity, next) }
       take(figures, in: whole, index: i, into: &out.state)
@@ -321,7 +302,7 @@ struct RegionFilling {
         if hasPendingInColumns(out.state) { continue }
         break
       }
-      let column = space(
+      let column = region.space(
         region.columns[i], top: top + figures.above,
         height: whole.lowestTop(height: figures.below) - figures.above, isLast: whole.isLastInRegion)
       let elsewhere = Set(out.state.pending + out.state.placedAhead)
@@ -346,7 +327,7 @@ struct RegionFilling {
         switch filled.end {
         case .limit:
           out.end = .limit
-          if limit == flow.count, hasPendingInColumns(out.state) { continue }
+          if out.state.cursor == textEnd, hasPendingInColumns(out.state) { continue }
           break columns
         case .explicitBreak(let kind):
           out.end = .explicitBreak
@@ -356,7 +337,9 @@ struct RegionFilling {
         }
       }
     }
-    if out.end == .full, out.state.cursor.block >= limit, limit < flow.count || !hasPendingInColumns(out.state) {
+    if out.end == .full, flow.isOver(at: out.state.cursor.block, limit: limit),
+      out.state.cursor != textEnd || !hasPendingInColumns(out.state)
+    {
       out.end = .limit
     }
     let used = out.bottom - top
@@ -403,7 +386,7 @@ struct RegionFilling {
     state.pass(from: start, placed: placed) { flow.placement(of: $0) != .inline }
   }
 
-  private func balanced(_ whole: Segment, from start: FillState, top: CGFloat, limit: Int) -> Segment {
+  private func balanced(_ whole: Segment, from start: FillState, top: CGFloat, limit: Int?) -> Segment {
     guard region.columns.count > 1 else { return whole }
     let rows = whole.state.stacks.dropFirst(start.stacks.count).flatMap(\.rows)
     let isEven = Set(region.columns.map(\.width)).count == 1 && region.exclusions.isEmpty
@@ -418,6 +401,7 @@ struct RegionFilling {
   }
 
   func fill(from start: MarkdownPosition, minimumStartLines: Int) -> MarkdownFragment {
+    flow.enter(region, following: following, from: start)
     flow.reach(start.text.block)
     var state = FillState(start)
     var used: CGFloat = 0
@@ -426,14 +410,15 @@ struct RegionFilling {
     var isJustBelowFigures = false
     var run = KeptRun()
     var beforeRun: (state: FillState, used: CGFloat) = (state, used)
-    let page = space(region.fullWidthColumn, top: 0, height: region.height, isLast: true)
-    let wide = { space(region.fullWidthColumn, top: used, height: region.height - used, isLast: true) }
+    let page = region.fullWidthSpace
+    let wide = { region.space(region.fullWidthColumn, top: used, height: region.height - used, isLast: true) }
 
     while reason == nil {
       let isAtHeading = isSpanningHeading(state.cursor)
       if wideFigures == nil, !isAtHeading {
         let column = wide()
-        let figures = self.figures(state, spanning: .all, column: column, later: laterWide, limit: flow.count)
+        let figures = self.figures(
+          state, spanning: .all, column: column, later: [following.fullWidthSpace], limit: flow.count)
         take(figures, in: column, index: nil, into: &state)
         used += figures.above
         isJustBelowFigures = !figures.top.isEmpty
@@ -470,13 +455,12 @@ struct RegionFilling {
         }
         continue
       }
-      let limit = flow.nextSpanning(from: state.cursor.block)
-      let columns = { (limit: Int) -> Segment in
+      let columns = { (limit: Int?) -> Segment in
         let segment = fillColumns(from: state, top: top, height: bottom - top, limit: limit)
-        return isBalanced(segment.end, isOver: limit == flow.count)
+        return isBalanced(segment.end, isOver: segment.state.cursor == textEnd)
           ? balanced(segment, from: state, top: top, limit: limit) : segment
       }
-      var segment = columns(limit)
+      var segment = columns(nil)
       let added = textStacks(segment.state, addedTo: state)
       if segment.end == .limit {
         let known = run.rowCount
@@ -498,7 +482,7 @@ struct RegionFilling {
       if segment.state.stacks.count > state.stacks.count { used = max(used, segment.bottom) }
       state = segment.state
       switch segment.end {
-      case .limit where limit == flow.count: reason = state.pending.isEmpty ? .finished : .regionFull
+      case .limit where state.cursor == textEnd: reason = state.pending.isEmpty ? .finished : .regionFull
       case .limit: break
       case .full: reason = .regionFull
       case .explicitBreak: reason = .explicitBreak
@@ -532,12 +516,6 @@ struct RegionFilling {
     state.pending.contains { span(of: $0) == .column }
   }
 
-  private var laterWide: [ColumnSpace] {
-    [
-      space(following.fullWidthColumn, of: following, top: 0, height: following.height, isLast: true)
-    ]
-  }
-
   private func isSpanningHeading(_ cursor: TextCursor) -> Bool {
     cursor.block < flow.count && flow.isSpanning(cursor.block) && flow.isHeading(cursor.block)
   }
@@ -566,9 +544,9 @@ struct RegionFilling {
   private func addSpanning(
     to state: inout FillState, used: inout CGFloat, top: CGFloat, bottom: CGFloat
   ) -> EndReason? {
-    let column = space(region.fullWidthColumn, top: top, height: bottom - top, isLast: true)
+    let column = region.space(region.fullWidthColumn, top: top, height: bottom - top, isLast: true)
     let work = ColumnWork(
-      column: column, later: laterWide, limit: state.cursor.block + 1,
+      column: column, later: [following.fullWidthSpace], limit: state.cursor.block + 1,
       elsewhere: Set(state.pending + state.placedAhead), keepsBlocksWhole: true)
     switch fillColumn(work, from: state.cursor).result {
     case .oversized(let item): return .oversized(item)
@@ -581,16 +559,6 @@ struct RegionFilling {
     }
   }
 
-  private func canEverFit(_ block: Int) -> Bool {
-    let isWide = span(of: block) == .all
-    let here = isWide ? [region.fullWidthColumn] : region.columns
-    let columns = here.map { space($0, top: 0, height: region.height, isLast: true) }
-    return (columns + (isWide ? laterWide : laterRegion)).contains { column in
-      let figure = flow.figure(block, in: column.size)
-      return figure.fit.rank < 2 && column.holds(height: figure.size.height)
-    }
-  }
-
   private func finished(
     _ state: FillState, from start: MarkdownPosition, used: CGFloat, reason: EndReason?, minimumStartLines: Int
   ) -> MarkdownFragment {
@@ -598,17 +566,19 @@ struct RegionFilling {
     let isOver = state.cursor == textEnd && state.pending.isEmpty
     if start == .start, !isOver, state.linesInFirstColumn < minimumStartLines {
       return MarkdownFragment(
-        flow.flow, region, from: start, FillState(start), usedHeight: 0, endReason: .tooFewStartLines)
+        flow.flow, region, following, from: start, FillState(start), usedHeight: 0, endReason: .tooFewStartLines)
     }
-    let waiting = state.pending.filter { !canEverFit($0) }.map { block in
+    let waiting = state.pending.filter { !flow.canEverFit($0) }.map { block in
       OversizedItem(source: flow.source(of: block), neededSize: neededSize(block))
     }
     var endReason = reason ?? (isOver ? .finished : .regionFull)
-    if state.stacks.isEmpty, state.cursor == textEnd, let first = waiting.first, waiting.count == state.pending.count {
+    if state.stacks.isEmpty, state.cursor == textEnd, start.text == textEnd, let first = waiting.first,
+      waiting.count == state.pending.count
+    {
       endReason = .oversized(first)
     }
     return MarkdownFragment(
-      flow.flow, region, from: start, state, usedHeight: used, endReason: endReason, waiting: waiting)
+      flow.flow, region, following, from: start, state, usedHeight: used, endReason: endReason, waiting: waiting)
   }
 
   private func neededSize(_ block: Int) -> CGSize {

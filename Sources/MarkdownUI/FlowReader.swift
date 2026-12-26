@@ -4,6 +4,8 @@ import MarkdownCore
 final class FlowReader {
   let flow: MarkdownFlow
   private(set) var farthest = 0
+  private var place: (region: MarkdownRegion, following: MarkdownRegion, start: MarkdownPosition)?
+  private var tablesInText: [Int: Bool] = [:]
 
   init(_ flow: MarkdownFlow) { self.flow = flow }
 
@@ -17,9 +19,41 @@ final class FlowReader {
     return block
   }
 
+  func enter(_ region: MarkdownRegion, following: MarkdownRegion, from start: MarkdownPosition) {
+    place = (region, following, start)
+    tablesInText = [:]
+  }
+
   func rule(of block: Int) -> BlockRule { flow.rules[reach(block)] }
 
-  func placement(of block: Int) -> Placement { flow.placement(of: reach(block)) }
+  func placement(of block: Int) -> Placement { placementHere(of: reach(block)) }
+
+  private func placementHere(of block: Int) -> Placement {
+    let placement = flow.placement(of: block)
+    return placement != .inline && flow.isTable(block) && staysInText(block) ? .inline : placement
+  }
+
+  private func staysInText(_ table: Int) -> Bool {
+    guard let start = place?.start, !start.pending.contains(table), !start.placedAhead.contains(table) else {
+      return false
+    }
+    if start.text.block == table, !start.text.isAtBlockStart { return true }
+    if let known = tablesInText[table] { return known }
+    let stays = !canEverFit(table)
+    tablesInText[table] = stays
+    return stays
+  }
+
+  func canEverFit(_ block: Int) -> Bool {
+    guard let place else { return true }
+    let columns = [place.region, place.following].flatMap {
+      flow.rules[block].span == .all ? [$0.fullWidthSpace] : $0.columnSpaces
+    }
+    return columns.contains { column in
+      let figure = flow.figure(block, in: column.size)
+      return figure.fit.rank < 2 && column.holds(height: figure.size.height)
+    }
+  }
 
   func hasRoom(beside width: CGFloat, _ spacing: CGFloat, in column: CGFloat) -> Bool {
     flow.hasRoom(beside: width, spacing, in: column)
@@ -33,7 +67,12 @@ final class FlowReader {
     if case .heading = flow.document.blocks[reach(block)].kind { true } else { false }
   }
 
-  func isSpanning(_ block: Int) -> Bool { flow.isSpanning(reach(block)) }
+  func isSpanning(_ block: Int) -> Bool { rule(of: block).span == .all && placement(of: block) == .inline }
+
+  func isOver(at block: Int, limit: Int?) -> Bool {
+    if let limit { return block >= limit }
+    return block >= count || (flow.rules[block].span == .all && placementHere(of: block) == .inline)
+  }
 
   func block(_ block: Int) -> FlowBlock { flow.block(reach(block)) }
 
@@ -51,57 +90,65 @@ final class FlowReader {
 
   func figure(_ block: Int, in size: ColumnSize) -> SetFigure { flow.figure(reach(block), in: size) }
 
-  func floats(ahead cursor: TextCursor, spanning: Span, before limit: Int) -> [Int] {
-    flow.floats(ahead: cursor, spanning: spanning, before: limit)
-  }
-
-  func nextSpanning(from block: Int) -> Int { flow.nextSpanning(from: block) }
-
-  func nextInText(from block: Int) -> Int {
-    reach((block..<count).first { flow.placement(of: $0) == .inline } ?? count)
-  }
-
-  func turnsPage(at cursor: TextCursor) -> Bool {
-    guard cursor.isAtBlockStart else { return false }
-    let next = reach((cursor.block..<count).first { !flow.isFloating($0) } ?? count)
-    return (cursor.block..<min(count, next + 1)).contains { flow.rules[$0].breakBefore == .region }
-  }
-}
-
-extension MarkdownFlow {
-  func isSpanning(_ block: Int) -> Bool { rules[block].span == .all && placement(of: block) == .inline }
-
-  func isFloating(_ block: Int) -> Bool { maximumLead(of: block) != nil }
-
-  func maximumLead(of block: Int) -> Int? {
-    switch placement(of: block) {
-    case .top(let lead), .bottom(let lead): lead
-    case .inline, .wrap: nil
-    }
-  }
-
-  fileprivate func nextSpanning(from block: Int) -> Int { (block..<count).first(where: isSpanning) ?? count }
-
-  fileprivate func floats(ahead cursor: TextCursor, spanning: Span, before limit: Int) -> [Int] {
+  func floats(ahead cursor: TextCursor, spanning: Span, before limit: Int?) -> [Int] {
     var out: [Int] = []
+    var textBlocks = 0
     let first = cursor.block
-    for block in first..<max(first, min(limit, farthestLead[first] + 1)) {
-      let rule = rules[block]
+    for block in first..<max(first, min(count, flow.farthestLead[first] + 1)) {
+      if isOver(at: block, limit: limit) { break }
+      let rule = flow.rules[block]
       if block > first, rule.breakBefore == .region || (rule.breakBefore == .column && spanning == .column) { break }
-      guard let lead = maximumLead(of: block) else { continue }
+      guard let lead = placementHere(of: block).maximumLead else {
+        textBlocks += 1
+        continue
+      }
       let isPassed = block == first && !cursor.isAtBlockStart
-      if !isPassed, textBlocks[block] - textBlocks[first] <= lead, rule.span == spanning { out.append(block) }
+      if !isPassed, textBlocks <= lead, rule.span == spanning { out.append(block) }
     }
     return out
   }
 
-  static func textBlocks(before leads: [Int?]) -> [Int] {
-    leads.reduce(into: [0]) { counts, lead in counts.append(counts[counts.count - 1] + (lead == nil ? 1 : 0)) }
+  func nextInText(from block: Int) -> Int {
+    reach((block..<count).first { placementHere(of: $0) == .inline } ?? count)
   }
 
+  func turnsPage(at cursor: TextCursor) -> Bool {
+    guard cursor.isAtBlockStart else { return false }
+    let next = reach((cursor.block..<count).first { placementHere(of: $0).maximumLead == nil } ?? count)
+    return (cursor.block..<min(count, next + 1)).contains { flow.rules[$0].breakBefore == .region }
+  }
+}
+
+extension Placement {
+  var maximumLead: Int? {
+    switch self {
+    case .top(let lead), .bottom(let lead): lead
+    case .inline, .wrap: nil
+    }
+  }
+}
+
+extension MarkdownRegion {
+  func space(_ column: Column, top: CGFloat, height: CGFloat, isLast: Bool) -> ColumnSpace {
+    ColumnSpace(
+      x: column.x, top: top, width: column.width, height: height, fullHeight: self.height, isLastInRegion: isLast,
+      obstacles: exclusions.map { $0.offsetBy(dx: -column.x, dy: -top) }
+        .filter { $0.maxY > 0 && $0.maxX > 0 && $0.minX < column.width })
+  }
+
+  var columnSpaces: [ColumnSpace] {
+    columns.enumerated().map { i, column in space(column, top: 0, height: height, isLast: i == columns.count - 1) }
+  }
+
+  var fullWidthSpace: ColumnSpace { space(fullWidthColumn, top: 0, height: height, isLast: true) }
+}
+
+extension MarkdownFlow {
   static func farthestLeads(_ leads: [Int?]) -> [Int] {
     var farthest = Array(0...leads.count)
-    let textBlocks = textBlocks(before: leads)
+    let textBlocks = leads.reduce(into: [0]) { counts, lead in
+      counts.append(counts[counts.count - 1] + (lead == nil ? 1 : 0))
+    }
     for (block, lead) in leads.enumerated() {
       guard let lead else { continue }
       let earliest = textBlocks[block] - min(max(0, lead), textBlocks[block])

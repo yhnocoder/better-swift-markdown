@@ -94,8 +94,7 @@ struct FlowFigureTests {
     let flow = FlowTests.flow(Self.source, options, typography: typography) { Self.rule($0, seed) }
     let pages = Pages(flow) { regions[$0] }
     #expect(pages.isOver)
-    #expect(
-      FlowTests.words(pages.fragments.flatMap(\.shownText)).joined() == FlowTests.words(whole.shownText).joined())
+    #expect(pages.fragments.textInSourceOrder == [whole].textInSourceOrder)
     #expect(pages.fragments.flatMap(\.shownFigures).sorted() == whole.shownFigures.sorted())
     for (i, page) in pages.fragments.enumerated() where page.forced.isEmpty {
       let (text, figures) = Self.boxes(page)

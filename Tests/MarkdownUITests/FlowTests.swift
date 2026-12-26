@@ -62,6 +62,26 @@ extension MarkdownFragment {
     }
     return out
   }
+
+  var textBySource: [(source: Int, text: String)] {
+    var out: [(source: Int, text: String)] = []
+    items.forEach(in: LocalSpace()) { item, space in
+      guard case .text(let t) = item, !space.isRepeated else { return }
+      for line in t.lines {
+        let text = (t.display.string.string as NSString).substring(with: line.range)
+        out.append((t.display.toSource[safe: line.range.location] ?? t.display.endSource, text))
+      }
+    }
+    return out
+  }
+}
+
+extension [MarkdownFragment] {
+  var textInSourceOrder: String {
+    let lines = flatMap(\.textBySource).enumerated()
+      .sorted { ($0.element.source, $0.offset) < ($1.element.source, $1.offset) }
+    return FlowTests.words(lines.map(\.element.text)).joined()
+  }
 }
 
 @Suite(.timeLimit(.minutes(1)))

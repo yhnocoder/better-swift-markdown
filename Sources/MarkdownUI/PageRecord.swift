@@ -57,8 +57,9 @@ struct Pagination: Sendable, Hashable, Codable {
   }
 
   func page(holding place: FlowPlace, isFloat: Bool) -> Int? {
-    if isFloat { return records.firstIndex { $0.floats.contains(place.block) } }
-    let started = boundaries.partitionPoint { place.isAtOrAfter($0.text) }
-    return started - 1 < records.count ? started - 1 : nil
+    if isFloat, let page = records.firstIndex(where: { $0.floats.contains(place.block) }) { return page }
+    let page = boundaries.partitionPoint { place.isAtOrAfter($0.text) } - 1
+    guard page < records.count, !(isFloat && boundaries[page + 1].pending.contains(place.block)) else { return nil }
+    return page
   }
 }

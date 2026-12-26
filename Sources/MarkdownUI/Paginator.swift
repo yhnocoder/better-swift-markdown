@@ -243,6 +243,8 @@ public final class MarkdownPaginator: Sendable {
       } else {
         (following, searchedThrough) = try firstRegion(after: index, cancellation)
       }
+      reader.enter(placed.region, following: following ?? placed.region, from: end)
+      if hasText, reader.turnsPage(at: end.text) { break }
       let filling = RegionFilling(
         flow: reader, region: placed.region, following: following ?? placed.region, floats: .place, oversized: .force)
       let fragment = filling.fill(from: end, minimumStartLines: 0)
@@ -251,11 +253,10 @@ public final class MarkdownPaginator: Sendable {
       isFinished = fragment.isFinished
       if isFinished { break }
       hasText = hasText || fragment.hasText
-      if hasText, reader.turnsPage(at: end.text) { break }
     }
     let fragments = parts.map(\.fragment)
     let record = PageRecord(
-      floats: fragments.flatMap(\.blockFrames).map(\.block).filter { flow.placement(of: $0) != .inline },
+      floats: fragments.flatMap(\.floats),
       forced: fragments.flatMap(\.forced).map {
         PageRecord.Forced(
           source: flow.blockSource($0.source), width: $0.neededSize.width, height: $0.neededSize.height)

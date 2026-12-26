@@ -203,7 +203,7 @@ struct FlowEdgeTests {
     #expect(pages.isOver && pages.fragments.flatMap(\.images).count == 1)
   }
 
-  @Test(arguments: 1...16) func smallRegionsMostlyCoveredStillEnd(_ seed: Int) {
+  @Test(arguments: Array(1...16) + [1_025, 1_039, 1_152]) func smallRegionsMostlyCoveredStillEnd(_ seed: Int) {
     var random = SeededNumbers(seed)
     let regions = (0..<7).map { _ in
       var region = FlowTests.randomRegion(&random)
@@ -221,9 +221,7 @@ struct FlowEdgeTests {
     let forced = Pages(flow, atMost: 3_000) { regions[$0 % 7] }
     #expect(forced.isOver)
     #expect(forced.fragments.flatMap(\.shownFigures).sorted() == whole.flatMap(\.shownFigures).sorted())
-    #expect(
-      FlowTests.words(forced.fragments.flatMap(\.shownText)).joined()
-        == FlowTests.words(whole.flatMap(\.shownText)).joined())
+    #expect(forced.fragments.textInSourceOrder == whole.textInSourceOrder)
     #expect(forced.fragments.allSatisfy { $0.usedHeight.isFinite && $0.images.allSatisfy { $0.frame.minY >= -0.01 } })
     var at = MarkdownPosition.start
     for i in 0..<3_000 {
