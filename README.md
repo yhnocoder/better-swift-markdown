@@ -93,7 +93,7 @@ let page = try await book.page(at: 0)   // draws itself, and answers hits and se
 try await book.writePDF(to: url, palette: theme.palette) { slot in myPictures[slot.src] }
 ```
 
-`docs/region-layout.md` (in Chinese) says how regions, columns, floating figures and updates after an edit work.
+`docs/region-layout.md` (in Chinese) says how regions, columns, floating figures and tables, and updates after an edit work.
 
 ## What the host gives
 
