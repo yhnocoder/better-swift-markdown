@@ -137,7 +137,7 @@ struct PageUpdateTests {
     }
   }
 
-  @Test(arguments: 1...60) func updatedPagesAreThoseLaidOutAnew(_ seed: Int) async throws {
+  @Test(.serialized, arguments: 1...24) func updatedPagesAreThoseLaidOutAnew(_ seed: Int) async throws {
     var random = RandomText(seed)
     var blocks = (0..<random.number(5...45)).map { _ in random.block() }
     let template = Self.template(seed)

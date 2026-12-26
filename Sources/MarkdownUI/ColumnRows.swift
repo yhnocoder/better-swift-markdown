@@ -416,12 +416,12 @@ extension TextCursor {
   var isAtBlockStart: Bool { leaf == 0 && position == nil }
 }
 
-extension MarkdownFlow {
-  func figure(_ block: Int, in size: ColumnSize) -> SetFigure {
+extension SetFigure {
+  init(_ block: Int, of flow: MarkdownFlow, in size: ColumnSize) {
     let column = ColumnSpace(
       x: 0, top: 0, width: size.width, height: .infinity, fullHeight: size.height, isLastInRegion: true)
     let made = ColumnRows(
-      FlowReader(self), from: TextCursor(block: block), in: column, limit: block + 1, ownRowFigures: [block],
+      FlowReader(flow), from: TextCursor(block: block), in: column, limit: block + 1, ownRowFigures: [block],
       isForced: true)
     var bottom = 0.0
     var fit = RowFit.natural
@@ -431,6 +431,6 @@ extension MarkdownFlow {
       bottom += above + facts.padding.above + facts.height + facts.padding.below
       fit = fit.worse(row.row.fit)
     }
-    return SetFigure(rows: made.rows, size: CGSize(width: size.width, height: CGFloat(bottom)), fit: fit)
+    self.init(rows: made.rows, size: CGSize(width: size.width, height: CGFloat(bottom)), fit: fit)
   }
 }

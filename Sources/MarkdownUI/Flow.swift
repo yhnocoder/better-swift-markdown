@@ -15,6 +15,7 @@ public final class MarkdownFlow: @unchecked Sendable {
   private var kept: [KeptBlock?]
   private var rowsMade = RecentValues<RowKey, LeafRows>()
   private var tablesSet = RecentValues<TableKey, SetTable>()
+  private var figuresSet = RecentValues<FigureKey, SetFigure>()
 
   public var document: MarkdownDocument { inputs.document }
   public var typography: MarkdownTypography { inputs.typography }
@@ -153,6 +154,19 @@ public final class MarkdownFlow: @unchecked Sendable {
     let start: LeafPosition?
     let width: CGFloat
     let height: CGFloat?
+  }
+
+  private struct FigureKey: Hashable {
+    let block: Int
+    let size: ColumnSize
+  }
+
+  func figure(_ block: Int, in size: ColumnSize) -> SetFigure {
+    let key = FigureKey(block: block, size: size)
+    if let set = lock.withLock({ figuresSet[key] }) { return set }
+    let set = SetFigure(block, of: self, in: size)
+    lock.withLock { figuresSet[key] = set }
+    return set
   }
 
   func table(_ index: Int, of block: Int, in width: CGFloat) -> (PreparedTable, SetTable) {
