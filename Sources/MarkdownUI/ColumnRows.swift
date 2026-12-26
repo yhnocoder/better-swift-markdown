@@ -14,6 +14,14 @@ struct ColumnSpace {
 
   var size: ColumnSize { ColumnSize(width: width, height: fullHeight) }
 
+  func clearTop(from top: CGFloat, height: CGFloat) -> CGFloat {
+    TextRooms(obstacles: obstacles, width: width, narrowestLine: width)?.room(from: top, height: height).top ?? top
+  }
+
+  func holds(height needed: CGFloat) -> Bool {
+    clearTop(from: 0, height: needed) + needed <= height + ColumnFiller.tolerance
+  }
+
   func isFree(from top: CGFloat, to bottom: CGFloat) -> Bool {
     !obstacles.contains { $0.minY < bottom && $0.maxY > top }
   }
@@ -173,10 +181,7 @@ final class ColumnRows {
       let figure = flow.figure(block, in: ColumnSize(width: min(width, column.width), height: column.fullHeight))
       let size = CGSize(width: min(width, column.width), height: figure.size.height)
       let x = side == .left ? 0 : column.width - size.width
-      let free = obstacles.reduce(top) { y, obstacle in
-        obstacle.minX < x + size.width && obstacle.maxX > x && obstacle.minY < y + size.height
-          ? max(y, obstacle.maxY) : y
-      }
+      let free = obstacles.clearTop(from: top, for: size, x: x)
       guard figure.fit.rank < 2 || isForced, free + size.height <= column.height + ColumnFiller.tolerance else {
         continue
       }
@@ -345,7 +350,8 @@ final class ColumnRows {
     return later.contains { column in
       guard column.size != self.column.size else { return false }
       let there = flow.rows(of: cursor.leaf, in: cursor.block, from: cursor.position, column: column.size)
-      return (there.rows.first?.fit.rank ?? 0) < row.fit.rank
+      guard let first = there.rows.first else { return true }
+      return first.fit.rank < row.fit.rank && column.holds(height: first.height)
     }
   }
 

@@ -7,6 +7,13 @@ struct TextRoom: Equatable {
   var width: CGFloat
 }
 
+extension [CGRect] {
+  func clearTop(from top: CGFloat, for size: CGSize, x: CGFloat) -> CGFloat {
+    let above = filter { $0.minX < x + size.width && $0.maxX > x }.sorted { $0.minY < $1.minY }
+    return above.reduce(top) { y, obstacle in obstacle.minY < y + size.height ? Swift.max(y, obstacle.maxY) : y }
+  }
+}
+
 struct TextRooms {
   private static let tolerance: CGFloat = 1e-6
   let obstacles: [CGRect]

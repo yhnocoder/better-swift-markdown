@@ -118,7 +118,7 @@ public struct ColumnFiller {
     var paragraph: Int?
     var breaks: [Break] = []
     var next = rowAt(0, 0)
-    while let row = next {
+    while let row = next, row.height.isFinite {
       let isFirst = index == 0
       let above = isFirst ? row.paddingAtCut.above + row.padding.above : row.gapBefore + row.padding.above
       let inside = bottom + above + row.height + row.padding.below
