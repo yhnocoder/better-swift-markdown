@@ -597,6 +597,8 @@ let flow = MarkdownFlow(article, typography: typography, resources: resources) {
 
 `breakBefore` 可以要求断到下一栏或下一个区域。显式分页在这一层的含义就是断到下一个区域，`endReason` 会注明。一页有多篇文章时，是否真的翻页由调用方决定。
 
+断开发生在这个块在正文里的位置，与图最后放在哪里无关。图浮动到区域顶部时，它原位置之后的正文仍从下一栏或下一个区域开始。跨栏内容留在原文位置时，已经结束了上面所有的栏，所以断到下一栏没有额外效果。
+
 ## 位置查询和选择
 
 `MarkdownFragment` 提供以下查询，坐标都相对于区域的左上角：

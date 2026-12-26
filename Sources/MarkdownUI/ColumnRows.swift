@@ -148,6 +148,12 @@ final class ColumnRows {
       }
       let block = cursor.block
       if cursor.isAtBlockStart {
+        let rule = flow.rules[block].breakBefore
+        if rule != .none, !rows.isEmpty {
+          if leaveSidesOnTheirOwnRows() { continue }
+          end = (cursor, .explicitBreak(rule))
+          return nil
+        }
         switch ownRowFigures.contains(block) ? .inline : flow.placement(of: block) {
         case .inline: break
         case .top, .bottom:
@@ -161,12 +167,6 @@ final class ColumnRows {
           if !elsewhere.contains(block) { waitingSides.append(block) }
           cursor = TextCursor(block: block + 1)
           continue
-        }
-        let rule = flow.rules[block].breakBefore
-        if rule != .none, !rows.isEmpty {
-          if leaveSidesOnTheirOwnRows() { continue }
-          end = (cursor, .explicitBreak(rule))
-          return nil
         }
       }
       beginLeaf(at: top)

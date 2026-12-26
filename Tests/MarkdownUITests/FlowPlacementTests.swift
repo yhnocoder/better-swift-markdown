@@ -258,6 +258,39 @@ struct FlowPlacementTests {
     #expect(page.shownText == ["one"] && page.relaxed.isEmpty)
   }
 
+  @Test(
+    arguments: [
+      Placement.inline, .top(maximumLead: 2), .top(maximumLead: 0), .bottom(maximumLead: 2),
+      .wrap(side: .left, width: 60, spacing: 5),
+    ], [Span.column, .all])
+  func aBreakBeforeAFigureBreaksTheTextWhereverTheFigureGoes(_ placement: Placement, _ span: Span) throws {
+    for kind in [Break.region, .column] {
+      let flow = FlowTests.flow("one\n\n![](small.png)\n\ntwo\n\nthree") { block in
+        var rule = BlockRule()
+        if block.onlyImage != nil { (rule.placement, rule.span, rule.breakBefore) = (placement, span, kind) }
+        return rule
+      }
+      var region = region(400, 300, columns: 2)
+      region.balance = .never
+      let pages = Pages(flow, atMost: 5) { _ in region }
+      #expect(pages.isOver && pages.fragments.flatMap(\.images).count == 1)
+      let place = { (block: Int) -> [Int]? in
+        for (i, page) in pages.fragments.enumerated() {
+          if let line = page.lines.first(where: { $0.block == block }) { return [i, line.column ?? -1] }
+        }
+        return nil
+      }
+      let isInline = if case .top = placement { false } else if case .bottom = placement { false } else { span == .all }
+      let next =
+        switch kind {
+        case .region: [1, 0]
+        default: isInline ? [0, 0] : [0, 1]
+        }
+      #expect(place(0) == [0, 0] && place(2) == next && place(3) == next, "\(kind)")
+      if kind == .region { #expect(try #require(place(1))[0] == 1) }
+    }
+  }
+
   @Test func theEndOfARegionIsABreakPlaceOnlyIfTheRulesAreKept() throws {
     let flow = FlowTests.flow("## head\n\na<br>b<br>c<br>d<br>e")
     let whole = flow.fill(region(300, 600))
