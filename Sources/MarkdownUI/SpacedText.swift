@@ -79,7 +79,9 @@ struct SpacedText {
       return nil
     }
     let c = characters[i].first
-    let font = CTFontCreateForString(value as! CTFont, String(c) as CFString, CFRange(location: 0, length: 1))
+    let font = FontBook.oneAtATime {
+      CTFontCreateForString(value as! CTFont, String(c) as CFString, CFRange(location: 0, length: 1))
+    }
     return FullWidthGlyph(c, font: font)?.spareBlank(on: side)
   }
 

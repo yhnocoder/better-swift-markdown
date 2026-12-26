@@ -562,7 +562,9 @@ struct InlineBuilder {
     guard primary.hasPrefix(".SF") else { return }
     // the fonts the typesetter picks for this text, each run's set again by its name
     let piece = out.string.attributedSubstring(from: NSRange(location: start, length: length))
-    for run in CTLineGetGlyphRuns(CTLineCreateWithAttributedString(piece)) as! [CTRun] {
+    guard !piece.string.utf8.allSatisfy({ $0 < 0x80 }) else { return }
+    let line = FontBook.oneAtATime { CTLineCreateWithAttributedString(piece) }
+    for run in CTLineGetGlyphRuns(line) as! [CTRun] {
       let f = (CTRunGetAttributes(run) as NSDictionary)[kCTFontAttributeName] as! CTFont
       let name = CTFontCopyPostScriptName(f) as String
       guard name != primary, !name.hasPrefix(".SF") else { continue }
