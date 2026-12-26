@@ -79,6 +79,26 @@ struct LayoutPainter {
         ctx.clip(to: r)
         draw(inner, ctx, clip.intersection(r), image)
         ctx.restoreGState()
+      case .cut(let r, let corners, let c, let border):
+        ctx.addPath(CGPath.rounded(r, corners))
+        if let border {
+          ctx.setStrokeColor(inks.cg(c))
+          ctx.setLineWidth(border)
+          ctx.strokePath()
+        } else {
+          ctx.setFillColor(inks.cg(c))
+          ctx.fillPath()
+        }
+      case .group(let space, let inner):
+        ctx.saveGState()
+        ctx.translateBy(x: space.origin.x, y: space.origin.y)
+        ctx.scaleBy(x: space.scale, y: space.scale)
+        draw(inner, ctx, space.toInner(clip)) { slot in
+          var placed = slot
+          placed.frame = space.toOuter(slot.frame)
+          return image(placed)
+        }
+        ctx.restoreGState()
       case .image(let slot):
         drawImage(slot, image(slot), ctx)
       case .figure(let f, let r):
@@ -364,51 +384,20 @@ extension LayoutPainter {
   static let brushPath = "M1 5.2C18 3.6 34 4.6 52 4.1S88 3.2 119 4.4L118.6 5.6C96 6.2 72 5.4 54 6.1S20 6.8 1.4 6.4Z"
 }
 
-extension MarkdownLayout {
-  /// Where a point lands: a link, a reference, a task box, an image, or the source offset of the nearest character
-  public func hit(_ point: CGPoint) -> MarkdownHit {
-    var best: (TextBlock, TextBlock.Line)?
-    var bestD = CGFloat.infinity
-    func scan(_ list: [Item]) {
-      for item in list {
-        switch item {
-        case .image(let s) where s.frame.contains(point): bestD = -1
-        case .text(let t):
-          for l in t.lines {
-            let d = point.y < l.top ? l.top - point.y : point.y > l.top + l.height ? point.y - l.top - l.height : 0
-            let dx =
-              point.x < t.frame.minX ? t.frame.minX - point.x : point.x > t.frame.maxX ? point.x - t.frame.maxX : 0
-            if d * 1000 + dx < bestD {
-              bestD = d * 1000 + dx
-              best = (t, l)
-            }
-          }
-        case .clip(_, let inner): scan(inner)
-        default: break
-        }
-      }
+extension CGPath {
+  static func rounded(_ r: CGRect, _ corners: Corners) -> CGPath {
+    let path = CGMutablePath()
+    path.move(to: CGPoint(x: r.midX, y: r.minY))
+    let turns: [(CGPoint, CGPoint, CGFloat)] = [
+      (CGPoint(x: r.maxX, y: r.minY), CGPoint(x: r.maxX, y: r.midY), corners.top),
+      (CGPoint(x: r.maxX, y: r.maxY), CGPoint(x: r.midX, y: r.maxY), corners.bottom),
+      (CGPoint(x: r.minX, y: r.maxY), CGPoint(x: r.minX, y: r.midY), corners.bottom),
+      (CGPoint(x: r.minX, y: r.minY), CGPoint(x: r.midX, y: r.minY), corners.top),
+    ]
+    for (corner, next, radius) in turns {
+      path.addArc(tangent1End: corner, tangent2End: next, radius: min(radius, r.width / 2, r.height / 2))
     }
-    for item in laid.items {
-      if case .image(let s) = item, s.frame.contains(point) { return .image(src: s.src, nth: s.nth) }
-    }
-    var task = 0
-    for item in laid.items {
-      if case .checkbox(let r, _, _) = item {
-        if r.insetBy(dx: -3, dy: -3).contains(point) { return .task(nth: task) }
-        task += 1
-      }
-    }
-    scan(laid.items)
-    guard let (t, l) = best else { return .text(offset: 0) }
-    if let character = t.character(under: point.x, in: l)?.location {
-      if let link = t.display.links.first(where: { NSLocationInRange(character, $0.0) }) { return .link(url: link.1) }
-      if let ref = t.display.refs.first(where: { NSLocationInRange(character, $0.0) }) {
-        return .ref(label: ref.1, target: ref.2)
-      }
-    }
-    var i = l.painted.index(at: point.x - l.origin.x) ?? l.range.location
-    i = min(max(i, l.range.location), l.range.location + l.range.length)
-    let map = t.display.toSource
-    return .text(offset: i < map.count ? map[i] : t.display.endSource)
+    path.closeSubpath()
+    return path
   }
 }

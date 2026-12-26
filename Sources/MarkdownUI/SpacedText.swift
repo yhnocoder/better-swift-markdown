@@ -79,7 +79,9 @@ struct SpacedText {
       return nil
     }
     let c = characters[i].first
-    let font = CTFontCreateForString(value as! CTFont, String(c) as CFString, CFRange(location: 0, length: 1))
+    let font = FontBook.oneAtATime {
+      CTFontCreateForString(value as! CTFont, String(c) as CFString, CFRange(location: 0, length: 1))
+    }
     return FullWidthGlyph(c, font: font)?.spareBlank(on: side)
   }
 
@@ -115,6 +117,8 @@ struct SpacedText {
     guard c.isAtom, let atom = atom(c), case .spacer = atom.content else { return false }
     return true
   }
+
+  func atom(at i: Int) -> AtomBox? { atom(characters[i]) }
 
   private func atom(_ c: Character) -> AtomBox? {
     original.attribute(Attr.atom, at: c.range.location, effectiveRange: nil) as? AtomBox

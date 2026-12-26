@@ -43,6 +43,8 @@ extension TextBlock {
     return max(0, lines.count - 1)
   }
 
+  func endsText(_ line: Line) -> Bool { NSMaxRange(line.range) >= display.string.length }
+
   /// the source offset of a boundary between display units: downstream the unit after it, upstream the end of the one
   /// before
   func source(_ j: Int, upstream: Bool) -> Int {
@@ -55,9 +57,10 @@ extension TextBlock {
     let l = lines[k]
     var e = l.range.location + l.range.length
     let ns = display.string.string as NSString
-    if k < lines.count - 1 || (e > l.range.location && ns.character(at: e - 1) == 0x2028) {
+    let wraps = !endsText(l)
+    if wraps || (e > l.range.location && ns.character(at: e - 1) == 0x2028) {
       while e > l.range.location, let c = Unicode.Scalar(ns.character(at: e - 1)),
-        c == "\u{2028}" || c == "\n" || (k < lines.count - 1 && CharacterSet.whitespaces.contains(c))
+        c == "\u{2028}" || c == "\n" || (wraps && CharacterSet.whitespaces.contains(c))
       {
         e -= 1
         if c == "\u{2028}" || c == "\n" { break }
@@ -100,8 +103,96 @@ extension TextBlock {
     let bx = x(j, line: k)
     // left of the boundary: the end of the character before it (its right half was hit)
     let up = p.x < bx && j > l.range.location
-    if j == lineEnd(k), k < lines.count - 1 { return MDCaret(source(j, upstream: true), upstream: true) }
+    if j == lineEnd(k), !endsText(l) { return MDCaret(source(j, upstream: true), upstream: true) }
     return MDCaret(source(j, upstream: up))
+  }
+
+  func distance(from p: CGPoint, toLine l: Line) -> CGFloat {
+    let dy = p.y < l.top ? l.top - p.y : p.y > l.top + l.height ? p.y - l.top - l.height : 0
+    let dx = p.x < frame.minX ? frame.minX - p.x : p.x > frame.maxX ? p.x - frame.maxX : 0
+    return dy * Self.verticalDistanceWeight + dx
+  }
+
+  private static let verticalDistanceWeight: CGFloat = 1000
+
+  struct PlacedAtom {
+    let box: AtomBox
+    let source: Range<Int>
+    let origin: CGPoint
+    var frame: CGRect {
+      CGRect(x: origin.x, y: origin.y - box.ascent, width: box.width, height: box.ascent + box.descent)
+    }
+  }
+
+  func atoms(in l: Line) -> [PlacedAtom] {
+    l.painted.runs(with: Attr.atom).compactMap { place, value in
+      guard let box = value as? AtomBox else { return nil }
+      let j = place.location
+      return PlacedAtom(
+        box: box, source: display.toSource[j]..<display.sourceEnds[j],
+        origin: CGPoint(x: l.origin.x + l.painted.x(at: j), y: l.origin.y))
+    }
+  }
+
+  func atom(at p: CGPoint) -> PlacedAtom? {
+    for l in lines where p.y >= l.top && p.y <= l.top + l.height {
+      for a in atoms(in: l) {
+        if case .spacer = a.box.content { continue }
+        if p.x >= a.origin.x, p.x <= a.origin.x + a.box.width { return a }
+      }
+    }
+    return nil
+  }
+
+  func link(at p: CGPoint) -> (source: Int, url: String)? {
+    guard !display.links.isEmpty else { return nil }
+    for l in lines where p.y >= l.top && p.y <= l.top + l.height {
+      guard let at = character(under: p.x, in: l)?.location, at < display.toSource.count,
+        let link = display.links.first(where: { NSLocationInRange(at, $0.0) })
+      else { continue }
+      return (display.toSource[at], link.1)
+    }
+    return nil
+  }
+
+  func meets(_ source: Range<Int>) -> Bool {
+    display.endSource >= source.lowerBound && sourceStart <= source.upperBound
+  }
+
+  func underlines(_ source: Range<Int>, below offset: CGFloat) -> [CGRect] {
+    let shown = displayIndex(source.lowerBound)..<displayIndex(source.upperBound)
+    return lines.compactMap { l in
+      var x0 = CGFloat.infinity
+      var x1 = -CGFloat.infinity
+      for (r, _) in l.painted.runs(with: Attr.underline) {
+        let start = max(r.location, shown.lowerBound)
+        let end = min(NSMaxRange(r), shown.upperBound)
+        guard start < end else { continue }
+        let edges = [l.painted.x(at: start), l.painted.x(at: end)]
+        x0 = min(x0, edges[0], edges[1])
+        x1 = max(x1, edges[0], edges[1])
+      }
+      guard x0 < x1 else { return nil }
+      return CGRect(x: l.origin.x + x0, y: l.origin.y + offset, width: x1 - x0, height: 1)
+    }
+  }
+
+  private static let lineBreakSliver: CGFloat = 4
+
+  func selectionRects(_ source: Range<Int>) -> [CGRect] {
+    let first = displayIndex(source.lowerBound)
+    let last = displayIndex(source.upperBound)
+    return lines.enumerated().compactMap { k, l in
+      let lineEnd = NSMaxRange(l.range)
+      let start = max(first, l.range.location)
+      let end = min(last, lineEnd)
+      let runsPastLine = last > lineEnd || (endsText(l) && source.upperBound > display.endSource)
+      let startsOnNextLine = !endsText(l) && first >= lineEnd
+      guard start < end || (runsPastLine && !startsOnNextLine && start <= end && first <= lineEnd) else { return nil }
+      let x0 = x(start, line: k)
+      let x1 = runsPastLine ? max(x(end, line: k), x0) + Self.lineBreakSliver : x(end, line: k)
+      return CGRect(x: x0, y: l.top, width: max(0, x1 - x0), height: l.height)
+    }
   }
 }
 
@@ -109,16 +200,7 @@ extension LaidItems {
   /// The text the caret moves through, in reading order
   var caretTexts: [TextBlock] {
     var out: [TextBlock] = []
-    func scan(_ list: [Item]) {
-      for item in list {
-        switch item {
-        case .text(let t) where t.caret: out.append(t)
-        case .clip(_, let inner): scan(inner)
-        default: break
-        }
-      }
-    }
-    scan(items)
+    items.forEach(in: LocalSpace()) { item, _ in if case .text(let t) = item, t.caret { out.append(t) } }
     return out
   }
 }
@@ -204,10 +286,9 @@ extension BlockLayout {
       // in the text's own points: a code block's lines are scrolled on their own
       let local = CGPoint(x: p.x + sx(i, t), y: p.y - tops[i])
       for (k, l) in t.lines.enumerated() {
-        let dy = local.y < l.top ? l.top - local.y : local.y > l.top + l.height ? local.y - l.top - l.height : 0
-        let dx = local.x < t.frame.minX ? t.frame.minX - local.x : local.x > t.frame.maxX ? local.x - t.frame.maxX : 0
-        if dy * 1000 + dx < bestD {
-          bestD = dy * 1000 + dx
+        let d = t.distance(from: local, toLine: l)
+        if d < bestD {
+          bestD = d
           best = (t, k, local)
         }
       }
@@ -223,18 +304,8 @@ extension BlockLayout {
     guard !pieces.isEmpty else { return nil }
     let i = min(firstPieceIndex(atOrBelow: p.y), pieces.count - 1)
     for t in pieces[i].laid.caretTexts {
-      let local = CGPoint(x: p.x + sx(i, t), y: p.y - tops[i])
-      for l in t.lines where local.y >= l.top && local.y <= l.top + l.height {
-        for (place, value) in l.painted.runs(with: Attr.atom) {
-          guard let a = value as? AtomBox else { continue }
-          if case .spacer = a.content { continue }
-          let j = place.location
-          let x0 = l.origin.x + l.painted.x(at: j)
-          guard local.x >= x0, local.x <= x0 + a.width else { continue }
-          let d = shifts[i]
-          return (t.display.toSource[j] + d)..<(t.display.sourceEnds[j] + d)
-        }
-      }
+      guard let a = t.atom(at: CGPoint(x: p.x + sx(i, t), y: p.y - tops[i])) else { continue }
+      return a.source.moved(by: shifts[i])
     }
     return nil
   }
@@ -244,13 +315,19 @@ extension BlockLayout {
   public func link(at p: CGPoint) -> (offset: Int, url: String)? {
     guard !pieces.isEmpty else { return nil }
     let i = min(firstPieceIndex(atOrBelow: p.y), pieces.count - 1)
-    for t in pieces[i].laid.caretTexts where !t.display.links.isEmpty {
-      let local = CGPoint(x: p.x + sx(i, t), y: p.y - tops[i])
-      for l in t.lines where local.y >= l.top && local.y <= l.top + l.height {
-        guard let character = t.character(under: local.x, in: l), character.location < t.display.toSource.count,
-          let link = t.display.links.first(where: { NSLocationInRange(character.location, $0.0) })
-        else { continue }
-        return (t.display.toSource[character.location] + shifts[i], link.1)
+    for t in pieces[i].laid.caretTexts {
+      guard let link = t.link(at: CGPoint(x: p.x + sx(i, t), y: p.y - tops[i])) else { continue }
+      return (link.source + shifts[i], link.url)
+    }
+    return nil
+  }
+
+  private func atom(from source: Int) -> (atom: TextBlock.PlacedAtom, offset: CGPoint)? {
+    guard let i = pieceIndex(source) else { return nil }
+    for t in pieces[i].laid.caretTexts {
+      for l in t.lines {
+        guard let a = t.atoms(in: l).first(where: { $0.source.lowerBound + shifts[i] == source }) else { continue }
+        return (a, CGPoint(x: -sx(i, t), y: tops[i]))
       }
     }
     return nil
@@ -258,21 +335,7 @@ extension BlockLayout {
 
   /// Where an atom drawn for the source `range` is (tests, a driver clicking it)
   public func rects(forAtom range: Range<Int>) -> CGRect? {
-    guard let i = pieceIndex(range.lowerBound) else { return nil }
-    let d = shifts[i]
-    for t in pieces[i].laid.caretTexts {
-      for l in t.lines {
-        for (place, value) in l.painted.runs(with: Attr.atom) {
-          guard let a = value as? AtomBox else { continue }
-          let j = place.location
-          guard t.display.toSource[j] + d == range.lowerBound else { continue }
-          let x0 = l.origin.x + l.painted.x(at: j)
-          return CGRect(
-            x: x0 - sx(i, t), y: tops[i] + l.origin.y - a.ascent, width: a.width, height: a.ascent + a.descent)
-        }
-      }
-    }
-    return nil
+    atom(from: range.lowerBound).map { $0.atom.frame.offsetBy(dx: $0.offset.x, dy: $0.offset.y) }
   }
 
   /// The lines a link is underlined with between the source offsets of `range`, one per line of text, 1 point tall:
@@ -280,91 +343,38 @@ extension BlockLayout {
   public func underlines(_ range: Range<Int>) -> [CGRect] {
     guard !range.isEmpty, let a = pieceIndex(range.lowerBound), let b = pieceIndex(range.upperBound) else { return [] }
     let offset = CGFloat(theme.metrics.linkUnderlineOffset)
-    var out: [CGRect] = []
-    for i in a...b {
-      let lo = range.lowerBound - shifts[i]
-      let hi = range.upperBound - shifts[i]
-      for t in pieces[i].laid.caretTexts where t.display.endSource >= lo && t.sourceStart <= hi {
-        let ja = t.displayIndex(lo)
-        let jb = t.displayIndex(hi)
-        for l in t.lines {
-          var x0 = CGFloat.infinity
-          var x1 = -CGFloat.infinity
-          for (r, _) in l.painted.runs(with: Attr.underline) {
-            let s = max(r.location, ja)
-            let e = min(r.location + r.length, jb)
-            guard s < e else { continue }
-            let p0 = l.painted.x(at: s)
-            let p1 = l.painted.x(at: e)
-            x0 = min(x0, p0, p1)
-            x1 = max(x1, p0, p1)
-          }
-          guard x0 < x1 else { continue }
-          // as Draw strokes it: 1 wide, centred half a point under the offset
-          out.append(
-            CGRect(
-              x: l.origin.x + x0 - sx(i, t), y: tops[i] + l.origin.y + offset, width: x1 - x0, height: 1))
-        }
+    return (a...b).flatMap { i in
+      let local = range.moved(by: -shifts[i])
+      return pieces[i].laid.caretTexts.filter { $0.meets(local) }.flatMap { t in
+        t.underlines(local, below: offset).map { $0.offsetBy(dx: -sx(i, t), dy: tops[i]) }
       }
     }
-    return out
   }
 
   /// The line under a [[reference]] drawn for the source `range`, when it is one a hover draws solid: a reference that
   /// finds its target, in the link colour (.md-ref:hover; a reference that finds nothing keeps its hairline)
   public func refLine(_ range: Range<Int>) -> CGRect? {
-    guard let i = pieceIndex(range.lowerBound) else { return nil }
-    for t in pieces[i].laid.caretTexts {
-      for l in t.lines {
-        for (place, value) in l.painted.runs(with: Attr.atom) {
-          guard let a = value as? AtomBox, case .ref(let r) = a.content else { continue }
-          let j = place.location
-          guard t.display.toSource[j] + shifts[i] == range.lowerBound else { continue }
-          guard r.solidOnHover else { return nil }
-          let x0 = l.origin.x + l.painted.x(at: j) - sx(i, t)
-          return CGRect(x: x0 + 2, y: tops[i] + l.origin.y + r.descent - 1, width: r.width - 4, height: 1)
-        }
-      }
-    }
-    return nil
+    guard let (atom, offset) = atom(from: range.lowerBound), case .ref(let r) = atom.box.content, r.solidOnHover
+    else { return nil }
+    let origin = CGPoint(x: atom.origin.x + offset.x, y: atom.origin.y + offset.y)
+    return CGRect(x: origin.x + 2, y: origin.y + r.descent - 1, width: r.width - 4, height: 1)
   }
 
   /// The boxes a selection covers: per line of text, from where it starts to where it ends on that line
   public func selectionRects(_ range: Range<Int>) -> [CGRect] {
     guard !range.isEmpty, let a = pieceIndex(range.lowerBound), let b = pieceIndex(range.upperBound) else { return [] }
-    var out: [CGRect] = []
-    for i in a...b {
-      let d = shifts[i]
-      let lo = range.lowerBound - d
-      let hi = range.upperBound - d
-      for t in pieces[i].laid.caretTexts where t.display.endSource >= lo && t.sourceStart <= hi {
-        let ja = t.displayIndex(lo)
-        let jb = t.displayIndex(hi)
-        for (k, l) in t.lines.enumerated() {
-          let s = max(ja, l.range.location)
-          let e = min(jb, l.range.location + l.range.length)
-          // a line the selection runs past the end of shows a sliver for its break
-          let past = jb > l.range.location + l.range.length || (hi > t.display.endSource && k == t.lines.count - 1)
-          // a selection starting where a line wraps starts on the next line: the wrapped line's end is not in it (it drew
-          // a sliver there, and the toolbar went over that line)
-          let wraps = k < t.lines.count - 1 && ja >= l.range.location + l.range.length
-          guard s < e || (past && !wraps && s <= e && ja <= l.range.location + l.range.length) else { continue }
-          let x0 = t.x(s, line: k)
-          var x1 = t.x(e, line: k)
-          if past { x1 = max(x1, x0) + 4 }
-          var r = CGRect(x: x0 - sx(i, t), y: tops[i] + l.top, width: max(0, x1 - x0), height: l.height)
-          if let c = t.scroller {
-            // cut at the panel with the lines it covers; one scrolled out of sight keeps its line's place, empty
-            let box = c.box.offsetBy(dx: -sx(i), dy: 0)
-            let lo = min(max(r.minX, box.minX), box.maxX)
-            let hi = max(min(r.maxX, box.maxX), lo)
-            r = CGRect(x: lo, y: r.minY, width: hi - lo, height: r.height)
-          }
-          out.append(r)
+    return (a...b).flatMap { i in
+      let local = range.moved(by: -shifts[i])
+      return pieces[i].laid.caretTexts.filter { $0.meets(local) }.flatMap { t in
+        t.selectionRects(local).map { rect in
+          let r = rect.offsetBy(dx: -sx(i, t), dy: tops[i])
+          guard let panel = t.scroller?.box.offsetBy(dx: -sx(i), dy: 0) else { return r }
+          let left = min(max(r.minX, panel.minX), panel.maxX)
+          let right = max(min(r.maxX, panel.maxX), left)
+          return CGRect(x: left, y: r.minY, width: right - left, height: r.height)
         }
       }
     }
-    return out
   }
 
   /// ⌘← / ⌘→: the start or end of the line the caret shows on
@@ -517,4 +527,8 @@ extension BlockLayout {
     }
     return CodeScroll(start: c.start + s.shift, box: c.box.offsetBy(dx: -sx(s.piece), dy: s.top), room: c.room)
   }
+}
+
+extension Range<Int> {
+  func moved(by offset: Int) -> Range<Int> { lowerBound + offset..<upperBound + offset }
 }

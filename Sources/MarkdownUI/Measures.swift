@@ -30,37 +30,30 @@ extension MarkdownLayout {
 }
 
 extension LaidItems {
-  /// every item, those inside clips too, in drawing order
-  fileprivate func each(_ f: (Item) -> Void) {
-    func walk(_ list: [Item]) {
-      for it in list {
-        if case .clip(_, let inner) = it { walk(inner) } else { f(it) }
-      }
-    }
-    walk(items)
-  }
+  fileprivate func each(_ body: (Item, LocalSpace) -> Void) { items.forEach(in: LocalSpace(), body) }
 
   var drawnRefs: [MarkdownDrawnRef] {
     var out: [MarkdownDrawnRef] = []
-    each { it in
+    each { it, space in
       guard case .ref(let b, let o) = it, b.found else { return }
       out.append(
         MarkdownDrawnRef(
           label: b.label, target: b.target,
-          rect: CGRect(x: o.x + 2, y: o.y - b.ascent, width: max(0, b.width - 4), height: b.ascent + b.descent)))
+          rect: space.toOuter(
+            CGRect(x: o.x + 2, y: o.y - b.ascent, width: max(0, b.width - 4), height: b.ascent + b.descent))))
     }
     return out
   }
 
   var taskBoxes: [CGRect] {
     var out: [CGRect] = []
-    each { it in if case .checkbox(let r, _, _) = it { out.append(r) } }
+    each { it, space in if case .checkbox(let r, _, _) = it { out.append(space.toOuter(r)) } }
     return out
   }
 
   var firstGlyph: CGPoint? {
     var found: CGPoint?
-    each { it in
+    each { it, space in
       guard found == nil, case .text(let t) = it else { return }
       let s = t.display.string.string as NSString
       for l in t.lines {
@@ -81,7 +74,7 @@ extension LaidItems {
         } else {
           _ = CTLineGetTypographicBounds(l.line, &ascent, nil, nil)
         }
-        found = CGPoint(x: l.origin.x + l.painted.x(at: i), y: l.origin.y - ascent)
+        found = space.toOuter(CGPoint(x: l.origin.x + l.painted.x(at: i), y: l.origin.y - ascent))
         return
       }
     }
@@ -90,18 +83,18 @@ extension LaidItems {
 
   var widestLine: CGFloat {
     var w: CGFloat = 0
-    each { it in
+    each { it, space in
       guard case .text(let t) = it else { return }
-      w = max(w, t.frame.minX + t.widest)
+      w = max(w, space.toOuter(CGPoint(x: t.frame.minX + t.widest, y: 0)).x)
     }
     return w
   }
 
   var firstLineBottom: CGFloat? {
     var found: CGFloat?
-    each { it in
+    each { it, space in
       guard found == nil, case .text(let t) = it, let l = t.lines.first else { return }
-      found = l.top + l.height
+      found = space.toOuter(CGPoint(x: 0, y: l.top + l.height)).y
     }
     return found
   }

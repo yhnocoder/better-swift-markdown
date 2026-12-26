@@ -24,6 +24,7 @@ struct LineBreakPlaces {
   private let gapsBefore: [Int]
   private let tabs: [Int]
   private let wordEnds: Set<Int>
+  private let atoms: [(character: Int, size: LineSize)]
   private let hyphenations: [Int: CGFloat]
 
   init(_ text: SpacedText, setting: LineSetting, fontSize: CGFloat) {
@@ -38,6 +39,10 @@ struct LineBreakPlaces {
     }
     tabs = text.characters.indices.filter { text.characters[$0].isTab }
     wordEnds = Self.wordEnds(in: text)
+    atoms = text.characters.indices.compactMap { i in
+      guard text.characters[i].isAtom, let atom = text.atom(at: i) else { return nil }
+      return (i, LineSize(above: Double(atom.ascent), below: Double(atom.descent), narrowest: Double(atom.width)))
+    }
     hyphenations = setting.hyphenates ? Hyphenation.places(in: text) : [:]
   }
 
@@ -54,10 +59,10 @@ struct LineBreakPlaces {
     return ends
   }
 
-  var sections: [Section] {
+  func sections(from first: Int) -> [Section] {
     var out: [Section] = []
-    var start = 0
-    for (i, c) in text.characters.enumerated() where c.isNewline || i == text.characters.count - 1 {
+    var start = first
+    for (i, c) in text.characters.enumerated().dropFirst(first) where c.isNewline || i == text.characters.count - 1 {
       out.append(Section(characters: start..<i + 1, visible: start..<visibleEnd(start..<i + 1)))
       start = i + 1
     }
@@ -88,23 +93,36 @@ struct LineBreakPlaces {
     tabs[tabs.partitioningIndex { $0 >= r.lowerBound }..<tabs.partitioningIndex { $0 >= r.upperBound }]
   }
 
-  func lines(in section: Section, firstLine: Int, width: @escaping (Int) -> CGFloat) -> [(end: Int, isHyphenated: Bool)]
-  {
-    let narrowest = min(width(firstLine), width(firstLine + 1))
+  func size(of characters: Range<Int>, strut: LineSize) -> LineSize {
+    let atoms = self.atoms[
+      self.atoms.partitioningIndex {
+        $0.character >= characters.lowerBound
+      }..<self.atoms.partitioningIndex {
+        $0.character >= characters.upperBound
+      }]
+    return atoms.reduce(strut) { $0.union($1.size) }
+  }
+
+  func lines(
+    in section: Section, firstLine: Int, after previous: LineEnding?, strut: LineSize, rooms: LineRooms?,
+    narrowestRoom: CGFloat = .infinity, width: @escaping (Int) -> CGFloat
+  ) -> [(end: Int, ending: LineEnding)] {
+    let narrowest = min(width(firstLine), width(firstLine + 1), narrowestRoom)
     let places = places(in: section, narrowestLine: narrowest)
-    let segments = segments(section, places)
+    var segments = segments(section, places)
     let start = { (segment: Int) in segment == 0 ? section.characters.lowerBound : places[segment - 1].end }
+    if rooms != nil {
+      for i in segments.indices { segments[i].size = size(of: start(i)..<places[i].end, strut: strut) }
+    }
     let measureLine = { (r: Range<Int>) -> LineMeasure in
       let last = places[r.upperBound - 1]
       return measure(start(r.lowerBound)..<last.end, kind: last.kind)
     }
     let lines = ParagraphLines(
-      segments, goal: goal, measuredBy: tabs(in: section.characters).isEmpty ? nil : measureLine
+      segments, goal: goal, after: previous, measuredBy: tabs(in: section.characters).isEmpty ? nil : measureLine,
+      rooms: rooms
     ) { Double(width(firstLine + $0)) }.lines
-    return lines.map { line in
-      let place = places[line.segments.upperBound - 1]
-      return (place.end, place.kind == .hyphen)
-    }
+    return lines.map { (places[$0.segments.upperBound - 1].end, $0.ending) }
   }
 
   private var goal: LineGoal {

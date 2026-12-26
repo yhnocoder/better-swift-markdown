@@ -19,7 +19,12 @@ final class PreparedBlock: @unchecked Sendable {
     case nothing
   }
   let content: Content
-  init(_ content: Content) { self.content = content }
+  let source: Range<Int>
+
+  init(_ content: Content, source: Range<Int>) {
+    self.content = content
+    self.source = source
+  }
 }
 
 struct PreparedStack {
@@ -27,15 +32,19 @@ struct PreparedStack {
 }
 
 struct PreparedText {
+  enum Role {
+    case body, heading, figure, caption
+  }
   var display: DisplayText
   var style: InlineStyle
   var lineHeightRatio: CGFloat
   var setting = LineSetting()
   var holdsCaret = true
+  var role = Role.body
 
-  func laid(in width: CGFloat?, shareOf body: CGFloat?) -> PreparedText {
+  func laid(in width: CGFloat?, shareOf body: CGFloat?, limits: ImageLimits? = nil) -> PreparedText {
     var out = self
-    out.display = display.laid(in: width, shareOf: body)
+    out.display = display.laid(in: width, shareOf: body, limits: limits)
     return out
   }
 }
@@ -75,8 +84,14 @@ struct PreparedDiagram {
   var renderer: DiagramRenderer
   var fonts: [String]
   var nodeCornerRadius: Double
+  var maximumSize: CGSize?
 
   private static let widthLimitStep = 40
+
+  func preferredScale(of size: CGSize) -> CGFloat {
+    guard let maximumSize, size.width > 0, size.height > 0 else { return 1 }
+    return min(1, maximumSize.width / size.width, maximumSize.height / size.height)
+  }
 
   func result(in width: CGFloat?) -> DiagramResult {
     guard let width, case .ok(let w, _, _, _) = natural, CGFloat(w) > width else { return natural }
@@ -169,6 +184,11 @@ struct ColumnContentWidths {
     }
     return best
   }
+}
+
+struct FigureStyle {
+  var maximumSize: CGSize?
+  var captionPrefix: CaptionPrefix?
 }
 
 struct BlockCounters: Equatable {
@@ -396,6 +416,8 @@ struct BlockPreparer {
   let head: Int?
   let memo: LayoutMemo?
   var counters: BlockCounters
+  var wrapsCode = false
+  var figureStyle = FigureStyle()
   let gaps: BlockGaps
   private var nesting = 0
   private var context = TextContext.body
@@ -418,11 +440,11 @@ struct BlockPreparer {
     gaps = BlockGaps(typography, resources)
   }
 
-  mutating func top(_ b: MDBlock) -> PreparedBlock {
+  mutating func top(_ b: MDBlock) -> BlockLeaves {
     let body = InlineStyle(
       families: typography.fonts.body, size: m.em(1), weight: m.bodyWeight, color: Ink(.ink),
       kern: CGFloat(m.tracking))
-    return block(b, style: body)
+    return BlockLeaves(block(b, style: body))
   }
 
   private mutating func stack(_ blocks: [MDBlock], style: InlineStyle) -> PreparedStack {
@@ -440,7 +462,7 @@ struct BlockPreparer {
   }
 
   private mutating func block(_ b: MDBlock, style: InlineStyle) -> PreparedBlock {
-    PreparedBlock(content(b, style: style))
+    PreparedBlock(content(b, style: style), source: b.range)
   }
 
   private mutating func content(_ b: MDBlock, style: InlineStyle) -> PreparedBlock.Content {
@@ -451,7 +473,7 @@ struct BlockPreparer {
       return .text(
         text(
           t, b.inlines, style: tracked(style, by: paragraph), lineHeightRatio: lineHeight,
-          setting: lineSetting(b, t, paragraph, fontSize: style.size)))
+          setting: lineSetting(b, paragraph, fontSize: style.size), role: b.onlyImage == nil ? .body : .figure))
     case .heading(let level):
       guard let t = b.inlineText else { return .nothing }
       let l = min(5, max(0, level - 1))
@@ -467,7 +489,7 @@ struct BlockPreparer {
         text(
           t, b.inlines, style: tracked(s, by: paragraph),
           lineHeightRatio: CGFloat(paragraph.lineHeight ?? m.headingLineHeights[l]),
-          setting: LineSetting(paragraph, alignment: alignment, fontSize: s.size)))
+          setting: LineSetting(paragraph, alignment: alignment, fontSize: s.size), role: .heading))
     case .quote(let children):
       var s = style
       s.color = Ink(.ink2)
@@ -513,25 +535,12 @@ struct BlockPreparer {
     return s
   }
 
-  private func lineSetting(_ b: MDBlock, _ text: MDText, _ paragraph: ParagraphStyle, fontSize: CGFloat) -> LineSetting
-  {
-    let hasNarrowedImage = images(b).contains { $0.width != nil }
-    let isFigure = isOnlyAnImage(b, text) && (nesting == 0 || hasNarrowedImage)
+  private func lineSetting(_ b: MDBlock, _ paragraph: ParagraphStyle, fontSize: CGFloat) -> LineSetting {
+    let hasNarrowedImage = b.directImages.contains { $0.width != nil }
+    let isFigure = b.onlyImage != nil && (nesting == 0 || hasNarrowedImage)
     if isFigure { return LineSetting(alignment: .center) }
     let isCentred = hasNarrowedImage || (nesting == 0 && m.center)
     return LineSetting(paragraph, alignment: paragraph.alignment ?? (isCentred ? .center : .left), fontSize: fontSize)
-  }
-
-  private func images(_ b: MDBlock) -> [MDImage] {
-    b.inlines.compactMap { inline -> MDImage? in
-      guard case .atom(.image(let image)) = inline.kind else { return nil }
-      return image
-    }
-  }
-
-  private func isOnlyAnImage(_ b: MDBlock, _ text: MDText) -> Bool {
-    images(b).count == 1 && b.inlines.count == 1
-      && text.string.trimmingCharacters(in: .whitespaces).utf16.count == b.inlines[0].range.count
   }
 
   private func sourceStyle(in style: InlineStyle, size: Double, color: InkRole) -> InlineStyle {
@@ -555,13 +564,14 @@ struct BlockPreparer {
 
   private mutating func text(
     _ text: MDText, _ inlines: [MDInline], style: InlineStyle, lineHeightRatio: CGFloat,
-    setting: LineSetting = LineSetting()
+    setting: LineSetting = LineSetting(), role: PreparedText.Role = .body
   ) -> PreparedText {
     var ib = InlineBuilder(typography: typography, resources: resources, imageCounts: counters.images)
     ib.head = head
+    if role == .figure, nesting == 0 { ib.figureStyle = figureStyle }
     let d = ib.build(text, inlines, style)
     counters.images = ib.imageCounts
-    return PreparedText(display: d, style: style, lineHeightRatio: lineHeightRatio, setting: setting)
+    return PreparedText(display: d, style: style, lineHeightRatio: lineHeightRatio, setting: setting, role: role)
   }
 
   private func generatedText(_ s: String, at source: Int, style: InlineStyle) -> DisplayText {
@@ -660,7 +670,8 @@ struct BlockPreparer {
       for c in item.children {
         let before = prev.map { gaps.gapInListItem(after: $0, before: c) } ?? 0
         if case .list(let sub) = c.kind {
-          children.blocks.append((before, PreparedBlock(.list(self.list(sub, style: style, depth: depth + 1)))))
+          children.blocks.append(
+            (before, PreparedBlock(.list(self.list(sub, style: style, depth: depth + 1)), source: c.range)))
         } else {
           children.blocks.append((before, block(c, style: style)))
         }
@@ -673,7 +684,7 @@ struct BlockPreparer {
   }
 
   private mutating func code(body: Range<Int>, language: String?, _ b: MDBlock) -> PreparedCode {
-    let wraps = info?.wrap?.contains(counters.codes) ?? false
+    let wraps = wrapsCode || info?.wrap?.contains(counters.codes) ?? false
     counters.codes += 1
     let code = b.code
     let text = code?.string ?? sourceText(body)
@@ -774,7 +785,7 @@ struct BlockPreparer {
       if case .ok = natural {
         diagram = PreparedDiagram(
           natural: natural, source: drawn, renderer: r, fonts: typography.fonts.body,
-          nodeCornerRadius: nodeCornerRadius)
+          nodeCornerRadius: nodeCornerRadius, maximumSize: figureStyle.maximumSize)
       }
     }
     if let code { return .openDiagram(code, diagram, gap: CGFloat(m.codeMargin)) }
@@ -851,12 +862,17 @@ struct BlockPreparer {
       var cs = style
       cs.size = m.em(m.captionSize)
       cs.color = Ink(.ink2)
+      var words = text(
+        cap.text, cap.inlines, style: cs, lineHeightRatio: CGFloat(m.captionLineHeight),
+        setting: LineSetting(alignment: .center), role: .caption)
+      if let prefix = figureStyle.captionPrefix {
+        let ib = InlineBuilder(typography: typography, resources: resources)
+        words.display = words.display.following(ib.prefix(prefix, style: cs))
+      }
       let marginLeftToCaption = CGFloat(m.captionMargin[1] - m.tableMargin)
       caption = (
         CGFloat(m.captionMargin[0]),
-        text(
-          cap.text, cap.inlines, style: cs, lineHeightRatio: CGFloat(m.captionLineHeight),
-          setting: LineSetting(alignment: .center)),
+        words,
         max(0, marginLeftToCaption)
       )
     }

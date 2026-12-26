@@ -1,10 +1,5 @@
 import CoreGraphics
 
-enum Overflow {
-  case allow
-  case fit
-}
-
 struct DisplayFormula {
   let latex: String
   let typesetter: MathTypesetter
@@ -26,6 +21,8 @@ struct DisplayFormula {
   func widthLeftByTag(of width: Double) -> Double {
     tag.map { width - $0.width - MathTag.gapBeforeTag } ?? width
   }
+
+  var widthWithTag: Double { picture.width + (tag.map { $0.width + MathTag.gapBeforeTag } ?? 0) }
 
   var pictureWithTagAttached: MathPicture { tag.map { MathTag.attach($0, to: picture) } ?? picture }
 }

@@ -25,11 +25,15 @@ enum FontBook {
     var matrix: [CGFloat]
   }
   private static let namedFonts = Cache<Named, CTFont>()
+
+  private static let askingSystem = NSLock()
+  static func oneAtATime<T>(_ askSystem: () -> T) -> T { askingSystem.withLock(askSystem) }
+
   static func named(_ name: String, size: CGFloat, matrix: CGAffineTransform) -> CTFont {
     let m = matrix
     return namedFonts.get(Named(name: name, size: size, matrix: [m.a, m.b, m.c, m.d, m.tx, m.ty])) {
       var t = m
-      let f = CTFontCreateWithName(name as CFString, size, &t)
+      let f = oneAtATime { CTFontCreateWithName(name as CFString, size, &t) }
       // Apple Color Emoji builds its sequences from its own ligatures: left as it is (the emoji's text keeps only the
       // ligatures it needs by attribute, InlineBuilder.fallbackFonts)
       return name.contains("AppleColorEmoji") ? f : withoutLigatures(f)
@@ -209,7 +213,7 @@ enum FontBook {
   /// The font CoreText falls back to for the characters of `r` in `s` that `f` lacks, slanted when it has no italic
   /// of its own (nil: `f` draws them)
   static func slantedFallback(_ f: CTFont, _ s: NSString, _ r: NSRange) -> CTFont? {
-    let fb = CTFontCreateForString(f, s, CFRange(location: r.location, length: r.length))
+    let fb = oneAtATime { CTFontCreateForString(f, s, CFRange(location: r.location, length: r.length)) }
     guard CTFontCopyPostScriptName(fb) as String != CTFontCopyPostScriptName(f) as String,
       !CTFontGetSymbolicTraits(fb).contains(.traitItalic)
     else { return nil }
@@ -220,7 +224,7 @@ enum FontBook {
     if (name as String).hasPrefix(".") {
       return CTFontCreateCopyWithAttributes(fb, CTFontGetSize(fb), &m, noLigatures)
     }
-    return withoutLigatures(CTFontCreateWithName(name, CTFontGetSize(fb), &m))
+    return withoutLigatures(oneAtATime { CTFontCreateWithName(name, CTFontGetSize(fb), &m) })
   }
 
   /// the italic face, when asked for: a separate file for the host's fonts, so the family is asked for it by trait

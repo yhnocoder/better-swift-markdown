@@ -47,6 +47,46 @@ struct ParagraphLinesTests {
     #expect(ends(segments, .fullLines) { _ in 100 } == [1, 3, 4])
   }
 
+  private func besideFigure(_ height: Double, narrowTo narrow: Double) -> LineRooms {
+    LineRooms(clearBelow: height) { _, top, size in
+      guard top < height else { return LineRoom(top: top, width: 100) }
+      return size.narrowest <= narrow ? LineRoom(top: top, width: narrow) : LineRoom(top: height, width: 100)
+    }
+  }
+
+  @Test func linesBesideAFigureAreAsNarrowAsTheirHeightSays() {
+    var random = SeededRandom()
+    for _ in 0..<100 {
+      let segments = words(
+        (0..<Int.random(in: 1...40, using: &random)).map { _ in .random(in: 2...50, using: &random) }
+      )
+      .map {
+        var segment = $0
+        segment.size = LineSize(above: 8, below: 2)
+        return segment
+      }
+      for goal in [.fullLines, .evenWidths, spacing] {
+        let byHeight = ParagraphLines(segments, goal: goal, rooms: besideFigure(25, narrowTo: 60)) { _ in 100 }.lines
+        let byNumber = ParagraphLines(segments, goal: goal) { $0 < 3 ? 60 : 100 }.lines
+        #expect(byHeight == byNumber)
+      }
+    }
+  }
+
+  @Test(arguments: [LineGoal.fullLines, .evenWidths]) func aTallerLineLeavesFewerNarrowLines(_ goal: LineGoal) {
+    var segments = words(Array(repeating: 45, count: 6))
+    for i in segments.indices { segments[i].size = LineSize(above: 8, below: 2) }
+    segments[0].size = LineSize(above: 20, below: 2)
+    let lines = ParagraphLines(segments, goal: goal, rooms: besideFigure(25, narrowTo: 60)) { _ in 100 }.lines
+    #expect(lines.map(\.segments.count) == [1, 1, 2, 2])
+    let below = segments.map { segment in
+      var wide = segment
+      wide.size.narrowest = 80
+      return wide
+    }
+    #expect(ParagraphLines(below, goal: goal, rooms: besideFigure(25, narrowTo: 60)) { _ in 100 }.lines.count == 3)
+  }
+
   @Test func everyLineFitsAndEverySegmentIsSetOnce() {
     var random = SeededRandom()
     for _ in 0..<200 {
