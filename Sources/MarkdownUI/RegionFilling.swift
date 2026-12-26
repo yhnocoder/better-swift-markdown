@@ -216,6 +216,7 @@ struct RegionFilling {
         ? start ?? gapToText : freeTop(from: start ?? 0, height: figure.size.height, in: column)
       let here = Figures.Placed(block: block, figure: figure, y: y)
       let needed = here.end + (isAtBottom ? out.above : out.below)
+      if isAtBottom, !column.isFree(from: column.height - here.end, to: column.height) { continue }
       guard needed <= column.height + ColumnFiller.tolerance else {
         out.nextHeight = min(out.nextHeight ?? .infinity, needed)
         continue
@@ -348,6 +349,7 @@ struct RegionFilling {
     }
     let foot = if case .full = out.end { top + height } else { out.bottom }
     for (figures, i) in bottomFigures {
+      let foot = spaces[i].obstacles.isEmpty ? foot : top + height
       for placed in figures.bottom {
         out.state.stacks.append(
           stack(placed.figure, at: CGPoint(x: spaces[i].x, y: foot - figures.below + placed.y), column: i))
@@ -465,7 +467,8 @@ struct RegionFilling {
     }
 
     if let figures = wideFigures, !figures.bottom.isEmpty {
-      let foot = reason == .regionFull && state.cursor != textEnd ? region.height - figures.below : used
+      let isAtFoot = (reason == .regionFull && state.cursor != textEnd) || !region.exclusions.isEmpty
+      let foot = isAtFoot ? region.height - figures.below : used
       let x = region.fullWidthColumn.x
       for placed in figures.bottom {
         state.stacks.append(stack(placed.figure, at: CGPoint(x: x, y: foot + placed.y), column: nil))

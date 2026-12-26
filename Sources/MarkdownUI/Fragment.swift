@@ -11,6 +11,8 @@ public final class MarkdownFragment: @unchecked Sendable {
     public let baseline: CGFloat?
     public let isBodyLine: Bool
     public let isRepeated: Bool
+    let isDrawnWhole: Bool
+    let isFormula: Bool
   }
 
   public struct BlockFrame: Sendable, Hashable {
@@ -32,10 +34,11 @@ public final class MarkdownFragment: @unchecked Sendable {
   public let columnFrames: [CGRect]
   public let images: [MarkdownImageSlot]
   let region: MarkdownRegion
-  let items: [Item]
-  private let flow: MarkdownFlow
+  let stacks: [BuiltStack]
+  let flow: MarkdownFlow
+  var items: [Item] { stacks.map(\.item) }
 
-  public var isEmpty: Bool { items.isEmpty && lines.isEmpty }
+  public var isEmpty: Bool { stacks.isEmpty }
   public var isFinished: Bool { endReason == .finished }
 
   init(
@@ -52,11 +55,11 @@ public final class MarkdownFragment: @unchecked Sendable {
     forced = state.forced
     waitingFloats = waiting
     let built = state.stacks.map(BuiltStack.init)
-    items = built.map(\.item)
+    stacks = built
     lines = built.flatMap(\.lines)
     blockFrames = built.flatMap(\.blocks)
     bodyLineCount = lines.filter(\.isBodyLine).count
-    images = items.imageSlots
+    images = built.map(\.item).imageSlots
     columnFrames = region.columns.indices.map { i in
       let parts = built.filter { $0.column == i }.map(\.frame)
       let column = region.columns[i]
@@ -103,12 +106,22 @@ extension [Item] {
   }
 }
 
-private struct BuiltStack {
+struct BuiltStack {
   let item: Item
   let lines: [MarkdownFragment.Line]
   let blocks: [MarkdownFragment.BlockFrame]
   let column: Int?
   let frame: CGRect
+  let rows: [FlowRow]
+  let isText: Bool
+
+  func distance(down y: CGFloat) -> CGFloat { max(frame.minY - y, y - frame.maxY, 0) }
+
+  var taskCount: Int {
+    var count = 0
+    [item].forEach(in: LocalSpace()) { item, _ in if case .checkbox = item { count += 1 } }
+    return count
+  }
 
   init(_ stack: PlacedStack) {
     var placer = RowPlacer(width: .limited(stack.width), at: 0)
@@ -132,7 +145,8 @@ private struct BuiltStack {
         lines.append(
           MarkdownFragment.Line(
             source: row.source, block: row.start.block, column: stack.column,
-            frame: place(top, placer.outerBottom - top), baseline: nil, isBodyLine: false, isRepeated: true))
+            frame: place(top, placer.outerBottom - top), baseline: nil, isBodyLine: false, isRepeated: true,
+            isDrawnWhole: false, isFormula: false))
         placer.leave(BlockLeaves.tableLine)
         placer.separate(table.1, x: row.left)
       }
@@ -147,7 +161,8 @@ private struct BuiltStack {
           source: row.source, block: row.start.block, column: stack.column,
           frame: place(top, placer.outerBottom - top),
           baseline: row.row.line.map { stack.origin.y + top + ($0.line.origin.y - $0.line.top) * row.scale },
-          isBodyLine: row.countsAsBodyLine, isRepeated: false))
+          isBodyLine: row.countsAsBodyLine, isRepeated: false,
+          isDrawnWhole: row.isDrawnWhole, isFormula: row.isFormula))
       for _ in 0..<row.closing { placer.close() }
       if i == stack.rows.count - 1 {
         for _ in 0..<row.stillOpen { placer.close(isCut: true) }
@@ -162,6 +177,8 @@ private struct BuiltStack {
     self.lines = lines
     self.blocks = blocks
     column = stack.column
+    rows = stack.rows
+    isText = stack.isText
     frame = place(0, stack.height)
   }
 }

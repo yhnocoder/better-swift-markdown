@@ -73,17 +73,50 @@ public struct ColumnFiller {
     public var nextHeight: Double?
   }
 
+  private struct Break {
+    var filling: ColumnFilling
+    var linesOfCutParagraph: Int?
+  }
+
   public func fill(
     givingUp allowed: KeepRule? = nil, rowAt: (_ index: Int, _ top: Double) -> ColumnRow?,
     linesLeftInParagraph: (_ row: Int) -> Int
   ) -> Attempt {
-    var attempt = Attempt()
+    let (breaks, nextHeight) = breaks(rowAt)
+    var attempt = Attempt(filling: nil, nextHeight: nextHeight)
+    for place in breaks.reversed() {
+      let filling = filling(place, linesLeftInParagraph)
+      guard filling.brokenRules.allSatisfy({ rule in allowed.map { rule <= $0 } ?? false }) else { continue }
+      attempt.filling = filling
+      break
+    }
+    return attempt
+  }
+
+  public func legalBreaks(
+    rowAt: (_ index: Int, _ top: Double) -> ColumnRow?, linesLeftInParagraph: (_ row: Int) -> Int
+  ) -> [Int] {
+    breaks(rowAt).breaks.map { filling($0, linesLeftInParagraph) }.filter(\.brokenRules.isEmpty).map(\.rowCount)
+  }
+
+  private func filling(_ place: Break, _ linesLeftInParagraph: (_ row: Int) -> Int) -> ColumnFilling {
+    var filling = place.filling
+    if let lines = place.linesOfCutParagraph,
+      lines < linesBeforeBreak || linesLeftInParagraph(filling.rowCount - 1) < linesAfterBreak
+    {
+      filling.brokenRules.append(.paragraphLines)
+    }
+    return filling
+  }
+
+  private func breaks(_ rowAt: (_ index: Int, _ top: Double) -> ColumnRow?) -> (breaks: [Break], nextHeight: Double?) {
+    var nextHeight: Double?
     var bottom = 0.0
     var index = 0
     var linesStillNeeded = 0
     var paragraphLines = 0
     var paragraph: Int?
-    var breaks: [(filling: ColumnFilling, linesOfCutParagraph: Int?)] = []
+    var breaks: [Break] = []
     var next = rowAt(0, 0)
     while let row = next {
       let isFirst = index == 0
@@ -92,7 +125,7 @@ public struct ColumnFiller {
       next = rowAt(index + 1, inside)
       let isLast = next == nil
       let used = isLast ? inside : inside + row.paddingAtCut.below
-      if used > height + Self.tolerance { attempt.nextHeight = min(attempt.nextHeight ?? .infinity, used) }
+      if used > height + Self.tolerance { nextHeight = min(nextHeight ?? .infinity, used) }
       if inside > height + Self.tolerance { break }
 
       paragraphLines = row.paragraph != nil && row.paragraph == paragraph ? paragraphLines + 1 : 1
@@ -108,23 +141,12 @@ public struct ColumnFiller {
         }
         let cutsParagraph = row.paragraph != nil && row.paragraph == next?.paragraph
         let filling = ColumnFilling(rowCount: index + 1, height: used, brokenRules: broken, holdsEveryRow: isLast)
-        breaks.append((filling, cutsParagraph ? paragraphLines : nil))
+        breaks.append(Break(filling: filling, linesOfCutParagraph: cutsParagraph ? paragraphLines : nil))
       }
       bottom = inside
       index += 1
     }
-    for (filling, linesOfCutParagraph) in breaks.reversed() {
-      var filling = filling
-      if let lines = linesOfCutParagraph,
-        lines < linesBeforeBreak || linesLeftInParagraph(filling.rowCount - 1) < linesAfterBreak
-      {
-        filling.brokenRules.append(.paragraphLines)
-      }
-      guard filling.brokenRules.allSatisfy({ rule in allowed.map { rule <= $0 } ?? false }) else { continue }
-      attempt.filling = filling
-      break
-    }
-    return attempt
+    return (breaks, nextHeight)
   }
 
   private static func linesNeeded(_ before: Int, after row: ColumnRow) -> Int {

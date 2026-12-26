@@ -13,6 +13,10 @@ struct ColumnSpace {
   var obstacles: [CGRect] = []
 
   var size: ColumnSize { ColumnSize(width: width, height: fullHeight) }
+
+  func isFree(from top: CGFloat, to bottom: CGFloat) -> Bool {
+    !obstacles.contains { $0.minY < bottom && $0.maxY > top }
+  }
 }
 
 struct FlowRow {
@@ -34,6 +38,8 @@ struct FlowRow {
   var repeatedHeader: Row?
   var linesLeftInLeaf = 0
   var isForced = false
+  var isDrawnWhole = false
+  var isFormula = false
 
   var neededSize: CGSize {
     if case .tooLarge(let size) = row.fit { return size }
@@ -215,12 +221,11 @@ final class ColumnRows {
     let gap = rows.isEmpty ? edges.aboveWhereCut : edges.gap
     if !waitingSides.isEmpty { placeSides(from: top + gap) }
     let textTop = top + gap + edges.above
-    let width = column.width - leaf.insets.left - leaf.insets.right
     let rooms =
       facts.narrowsBesideFigures
       ? TextRooms(
-        obstacles: obstacles.map { $0.offsetBy(dx: -leaf.insets.left, dy: -textTop) }, width: width,
-        narrowestLine: flow.narrowestLine) : nil
+        obstacles: obstacles.map { $0.offsetBy(dx: 0, dy: -textTop) }, width: column.width,
+        insets: leaf.insets.left + leaf.insets.right, narrowestLine: flow.narrowestLine) : nil
     let made = flow.rows(
       of: cursor.leaf, in: cursor.block, from: cursor.position, column: column.size, rooms: rooms)
     leafRows = (made.rows, 0, true)
@@ -252,6 +257,11 @@ final class ColumnRows {
     out.scale = scale
     out.table = table
     out.opening = edges.opening.map { covers[$0] }
+    switch leaf.content {
+    case .formula: (out.isDrawnWhole, out.isFormula) = (true, true)
+    case .diagram, .rule: out.isDrawnWhole = true
+    case .text, .codeLine, .tableRow, .empty: break
+    }
     out.linesLeftInLeaf = made.rows.count - made.at - 1
 
     var above = edges.above

@@ -111,7 +111,9 @@ struct FlowTests {
   }
 
   static func words(_ text: [String]) -> [String] {
-    text.map { String($0.filter { !$0.isWhitespace && $0 != "-" && $0 != "\u{2028}" }) }.filter { !$0.isEmpty }
+    text.map { String($0.filter { !$0.isWhitespace && $0 != "-" && $0 != "\u{2028}" && $0 != "\u{FFFC}" }) }.filter {
+      !$0.isEmpty
+    }
   }
 
   @Test(arguments: BaselineDocument.all) func everyCharacterIsShownOnceInOrderAndInsideTheRegion(
