@@ -48,7 +48,7 @@ extension Leaf {
   }
 
   fileprivate func span(in leaves: BlockLeaves) -> ClosedRange<Int> {
-    let spans = texts(in: leaves).map(\.display.sourceSpan)
+    let spans = texts(in: leaves).filter(\.holdsCaret).map(\.display.sourceSpan)
     guard let first = spans.map(\.lowerBound).min(), let last = spans.map(\.upperBound).max() else {
       return source.lowerBound...source.upperBound
     }

@@ -39,20 +39,24 @@ extension MarkdownFlow {
     inputs.document = document
     inputs.info = info
     inputs.rules = document.blocks.map(rule)
-    return MarkdownFlow(inputs) { BlockMatching(from: self, to: $0).ids }
+    let new = MarkdownFlow(inputs) { BlockMatching(from: self, to: $0).ids }
+    new.takeBlocks(from: self)
+    return new
   }
 
   public func updating(resources: MarkdownResources, changed: [MarkdownResourceChange]) -> MarkdownFlow {
     var inputs = inputs
     inputs.resources = resources
     let changes = ResourceChanges(changed, from: self.resources, to: resources)
-    return MarkdownFlow(inputs) { new in
+    let new = MarkdownFlow(inputs) { new in
       self.ids.indices.map { i in
         let isSame =
           !changes.affect(self.document.blocks[i], in: self.document) && self.settings(of: i) == new.settings(of: i)
         return isSame ? self.ids[i] : .new()
       }
     }
+    new.takeBlocks(from: self)
+    return new
   }
 
   fileprivate struct BlockMatching {

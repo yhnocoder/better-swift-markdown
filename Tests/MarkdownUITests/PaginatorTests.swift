@@ -182,6 +182,16 @@ struct PaginatorTests {
     #expect(try await paginator.page(containing: sample.source.utf16.count + 9) != nil)
   }
 
+  @Test func aFormulaShownAsItsSourceIsWhereItIsWritten() async throws {
+    let flow = FlowTests.flow(Self.paragraphs(12) + "\n\n$$\n\\frac{\n$$\n\nAfter.")
+    let paginator = MarkdownPaginator(flow) { _ in Self.template(Self.region(100)) }
+    let last = try #require(try await paginator.allPages().last)
+    let formula = flow.document.blocks[12].range
+    #expect(last.parts[0].fragment.lines.contains { $0.source == formula })
+    #expect(try #require(last.sourceRange).lowerBound > 0)
+    #expect(try await paginator.page(containing: formula.lowerBound + 3) == last.index)
+  }
+
   @Test func aCellIsFoundByItsOwnProgressNotItsRows() async throws {
     let long = (0..<150).map { "word\($0)" }.joined(separator: " ")
     let source = "| a | b |\n|---|---|\n| \(long) | short |\n| \(long) | \(long) |"

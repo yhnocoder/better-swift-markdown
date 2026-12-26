@@ -161,16 +161,27 @@ struct PageUpdateTests {
     _ blocks: [String] = numbered, columns: Int = 1, rule: @escaping @Sendable (MDBlock) -> BlockRule = rule,
     template: (@Sendable (Int) -> PageTemplate)? = nil, _ change: (MarkdownFlow) -> MarkdownFlow
   ) async throws -> Updated {
-    let resources = CountingResources()
     let template = template ?? { _ in PaginatorTests.template(PaginatorTests.region(150, columns: columns)) }
-    let first = MarkdownPaginator(flow(blocks, resources), template: template)
+    let first = MarkdownPaginator(flow(blocks), template: template)
     try await first.layoutAll()
-    resources.asked.withLock { $0 = [] }
     let updated = first.updating(to: change(first.flow))
-    try await updated.layoutAll()
-    let asked = resources.asked.withLock { $0 }
     try await expectSame(updated, asLaidOutAnewWith: template, "update")
-    return Updated(blocks: Set(asked.compactMap { Int($0.dropFirst()) }), pages: updated.pagesLaidOut)
+    return Updated(blocks: try blocksLaidOutAgain(updated), pages: updated.pagesLaidOut)
+  }
+
+  static func blocksLaidOutAgain(_ paginator: MarkdownPaginator) throws -> Set<Int> {
+    let pages = paginator.pagination
+    let source = paginator.flow.document.source as NSString
+    var out = Set<Int>()
+    for (i, record) in pages.records.enumerated()
+    where try paginator.knownPage(i, from: pages.boundaries[i], Cancellation()) == nil {
+      for block in pages.boundaries[i].text.block..<min(record.farthest + 1, paginator.flow.count) {
+        let range = paginator.flow.document.blocks[block].range
+        let text = source.substring(with: NSRange(location: range.lowerBound, length: range.count))
+        if let label = text.firstMatch(of: /\[\[R(\d+)\]\]/) { out.insert(Int(label.1)!) }
+      }
+    }
+    return out
   }
 
   static func document(_ blocks: [String], separator: String = "\n\n") -> MarkdownDocument {
@@ -282,8 +293,47 @@ struct PageUpdateTests {
       _ = try await paginator.page(at: 0)
     }
     try await paginator.layoutAll()
-    #expect(!resources.asked.withLock { $0 }.contains("R60"))
+    let again = try Self.blocksLaidOutAgain(paginator)
+    #expect(again.contains(1) && !again.contains(60))
     try await Self.expectSame(paginator, asLaidOutAnewWith: template, "five edits")
+  }
+
+  @Test func blocksAlreadyPreparedAreNotPreparedAgain() async throws {
+    let resources = CountingResources()
+    let template: @Sendable (Int) -> PageTemplate = { _ in PaginatorTests.template(PaginatorTests.region(150)) }
+    var paginator = MarkdownPaginator(Self.flow(Self.numbered, resources), template: template)
+    try await paginator.layoutAll()
+    resources.asked.withLock { $0 = [] }
+    var blocks = Self.numbered
+    for i in 0..<3 {
+      blocks.insert("New [[N\(i)]] " + String(repeating: "words ", count: 30), at: i)
+      paginator = paginator.updating(
+        to: paginator.flow.updating(to: Self.document(blocks), info: nil, rule: Self.rule))
+    }
+    try await paginator.layoutAll()
+    #expect(resources.asked.withLock { $0 } == ["N0", "N1", "N2"])
+    #expect(try Self.blocksLaidOutAgain(paginator).contains(0))
+    try await Self.expectSame(paginator, asLaidOutAnewWith: template, "three edits")
+    let everyPage = MarkdownPaginator(paginator.flow, template: template)
+    try await everyPage.layoutAll()
+    resources.asked.withLock { $0 = [] }
+    let resourcesAgain = paginator.flow.updating(resources: resources, changed: [.reference(label: "R5", target: nil)])
+    let all = MarkdownPaginator(resourcesAgain, template: template)
+    try await all.layoutAll()
+    #expect(resources.asked.withLock { $0 } == ["R5"])
+  }
+
+  @Test func whatIsShownFromKeptBlocksPointsToWhereTheyAreNow() async throws {
+    let template: @Sendable (Int) -> PageTemplate = { _ in PaginatorTests.template(PaginatorTests.region(260)) }
+    for resources in [ChangedResources(), ChangedResources(math: nil, diagrams: nil)] {
+      let blocks = BaselineDocument.all.map(\.source) + ["$$\n\\frac{\n$$", "3. three\n4. four"]
+      let first = MarkdownPaginator(Self.flow(blocks, resources), template: template)
+      try await first.layoutAll()
+      let more = ["![](small.png)", "- [ ] a task", "One more paragraph before everything else."]
+      let updated = first.updating(
+        to: first.flow.updating(to: Self.document(more + blocks), info: nil, rule: Self.rule))
+      try await Self.expectSame(updated, asLaidOutAnewWith: template, "kept")
+    }
   }
 
   @Test func updatingRestoredPages() async throws {
@@ -300,7 +350,8 @@ struct PageUpdateTests {
     let updated = restored.updating(
       to: restored.flow.updating(to: Self.document(edited), info: nil, rule: Self.rule))
     try await updated.layoutAll()
-    #expect(!resources.asked.withLock { $0 }.contains("R50"))
+    let again = try Self.blocksLaidOutAgain(updated)
+    #expect(again.contains(99) && !again.contains(50) && !resources.asked.withLock { $0 }.contains("R50"))
     try await Self.expectSame(updated, asLaidOutAnewWith: template, "restored")
   }
 
@@ -382,8 +433,8 @@ struct PageUpdateTests {
     resources.asked.withLock { $0 = [] }
     let updated = first.updating(to: first.flow.updating(resources: resources, changed: [.image("late.png")]))
     try await updated.layoutAll()
-    let asked = resources.asked.withLock { $0 }
-    #expect(asked.contains("R59") && !asked.contains("R30"))
+    let again = try Self.blocksLaidOutAgain(updated)
+    #expect(again.contains(59) && !again.contains(30))
     try await Self.expectSame(updated, asLaidOutAnewWith: template, "image")
     #expect(updated.pagination != first.pagination)
   }

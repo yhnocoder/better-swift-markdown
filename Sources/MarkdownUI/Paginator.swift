@@ -145,10 +145,7 @@ public final class MarkdownPaginator: Sendable {
       ($0.records.count, $0.boundaries[$0.records.count], $0.idlePages, $0.isFinished)
     }
     if isFinished { return false }
-    if var page = try known[start]?.first(where: { try hasSameRegions($0, at: index, cancellation) }) {
-      page.record.searchedThrough += index - page.index
-      return add(page)
-    }
+    if let page = try knownPage(index, from: start, cancellation) { return add(page) }
     guard flow.holds(start) else {
       state.withLock { $0.goBack(to: index - 1) }
       return true
@@ -159,6 +156,16 @@ public final class MarkdownPaginator: Sendable {
     }
     recent.keep(filled.page)
     return add(filled.known)
+  }
+
+  func knownPage(
+    _ index: Int, from start: MarkdownPosition, _ cancellation: Cancellation
+  ) throws -> KnownPage? {
+    guard var page = try known[start]?.first(where: { try hasSameRegions($0, at: index, cancellation) }) else {
+      return nil
+    }
+    page.record.searchedThrough += index - page.index
+    return page
   }
 
   private func add(_ page: KnownPage) -> Bool {

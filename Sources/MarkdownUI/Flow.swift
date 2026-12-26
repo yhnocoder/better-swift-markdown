@@ -12,6 +12,7 @@ public final class MarkdownFlow: @unchecked Sendable {
   private let edges: [BlockGaps.Edges]
   private let lock = NSLock()
   private var prepared: [FlowBlock?]
+  private var kept: [KeptBlock?]
   private var rowsMade = RecentValues<RowKey, LeafRows>()
   private var tablesSet = RecentValues<TableKey, SetTable>()
 
@@ -50,6 +51,7 @@ public final class MarkdownFlow: @unchecked Sendable {
       BlockGaps(typography.overriding(rule.paragraph, for: block), resources).edges(block)
     }
     prepared = Array(repeating: nil, count: document.blocks.count)
+    kept = Array(repeating: nil, count: document.blocks.count)
     farthestLead = Self.farthestLeads(
       document.blocks.indices.map { block in
         switch placement(of: block) {
@@ -102,18 +104,37 @@ public final class MarkdownFlow: @unchecked Sendable {
   func block(_ i: Int) -> FlowBlock {
     if let ready = lock.withLock({ prepared[i] }) { return ready }
     let block = document.blocks[i]
+    if let kept = lock.withLock({ kept[i] }) { return keep(kept.moved(to: block.range.lowerBound), at: i) }
     let rule = rules[i]
     var preparer = BlockPreparer(
       typography: typography.overriding(rule.paragraph, for: block), resources: resources, info: info,
       source: document.source, counters: counters[i])
     preparer.wrapsCode = options.overflow == .fit
     preparer.figureStyle = FigureStyle(maximumSize: rule.maximumSize, captionPrefix: rule.captionPrefix)
-    let made = FlowBlock(preparer.top(block))
-    return lock.withLock {
+    return keep(FlowBlock(preparer.top(block)), at: i)
+  }
+
+  private func keep(_ made: FlowBlock, at i: Int) -> FlowBlock {
+    lock.withLock {
       if let ready = prepared[i] { return ready }
       prepared[i] = made
+      kept[i] = nil
       return made
     }
+  }
+
+  func takeBlocks(from old: MarkdownFlow) {
+    let placeOfID = Dictionary(uniqueKeysWithValues: zip(old.ids, old.ids.indices))
+    let blocks = old.lock.withLock {
+      zip(old.document.blocks, zip(old.prepared, old.kept)).map { block, made in
+        made.0.map { KeptBlock(content: $0, start: block.range.lowerBound) } ?? made.1
+      }
+    }
+    let taken = ids.indices.map { i -> KeptBlock? in
+      guard let from = placeOfID[ids[i]] else { return nil }
+      return counters[i].numbersAlike(old.counters[from], for: counters[i + 1]) ? blocks[from] : nil
+    }
+    lock.withLock { kept = taken }
   }
 
   private struct TableKey: Hashable {

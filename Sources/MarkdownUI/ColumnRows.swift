@@ -378,7 +378,7 @@ final class ColumnRows {
   }
 
   private func source(of row: Row, _ leaf: Leaf) -> Range<Int> {
-    guard let (text, line) = row.line else { return leaf.source }
+    guard let (text, line) = row.line, text.caret else { return leaf.source }
     let ends = text.display.sourceEnds
     guard line.range.length > 0, let last = ends[safe: NSMaxRange(line.range) - 1] else {
       return text.display.endSource..<text.display.endSource
