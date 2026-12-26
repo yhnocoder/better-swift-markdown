@@ -67,6 +67,8 @@ public final class MarkdownFlow: @unchecked Sendable {
 
   func gap(after p: Int, before b: Int) -> CGFloat { gaps.gap(after: edges[p], before: edges[b]) }
 
+  func reference(label: String, target: String?) -> MarkdownRefHit? { resources.ref(label: label, target: target) }
+
   func isFigure(_ block: Int) -> Bool {
     if case .mermaid = document.blocks[block].kind { return resources.diagrams != nil }
     return document.blocks[block].onlyImage != nil
