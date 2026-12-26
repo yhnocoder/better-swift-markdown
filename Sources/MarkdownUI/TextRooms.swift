@@ -44,9 +44,4 @@ struct TextRooms {
     }
     return widest
   }
-
-  func moved(right dx: CGFloat, down dy: CGFloat, width: CGFloat) -> TextRooms? {
-    TextRooms(
-      obstacles: obstacles.map { $0.offsetBy(dx: -dx, dy: -dy) }, width: width, narrowestLine: narrowestLine)
-  }
 }

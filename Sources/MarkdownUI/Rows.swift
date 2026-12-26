@@ -526,16 +526,17 @@ struct RowPlacer {
 
   var innermost: Cover? { open.last?.cover }
 
+  var outerBottom: CGFloat { outer(bottom) }
+
+  private func outer(_ y: CGFloat) -> CGFloat {
+    guard let last = open.last, last.scale != 1 else { return y }
+    return last.outerTop + y * last.scale
+  }
+
   func finished() -> (items: [Item], images: [MarkdownImageSlot], bottom: CGFloat) {
     var done = self
     done.endText()
-    var images: [MarkdownImageSlot] = []
-    done.items.forEach(in: LocalSpace()) { item, space in
-      guard case .image(var slot) = item else { return }
-      slot.frame = space.toOuter(slot.frame)
-      images.append(slot)
-    }
-    return (done.items, images, done.bottom)
+    return (done.items, done.items.imageSlots, done.bottom)
   }
 
   mutating func leave(_ space: CGFloat) { bottom += space }

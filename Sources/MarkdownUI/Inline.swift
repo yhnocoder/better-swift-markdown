@@ -233,6 +233,19 @@ struct DisplayText {
     return replacing(Attr.displayFormula) { (formula: SizedFormula, location) in formula.atom(in: widthAt(location)) }
   }
 
+  func following(_ prefix: NSAttributedString) -> DisplayText {
+    var out = self
+    let start = toSource.first ?? endSource
+    out.string = NSMutableAttributedString(attributedString: prefix)
+    out.string.append(string)
+    out.toSource = Array(repeating: start, count: prefix.length) + toSource
+    out.sourceEnds = Array(repeating: start, count: prefix.length) + sourceEnds
+    let moved = { (r: NSRange) in NSRange(location: r.location + prefix.length, length: r.length) }
+    out.links = links.map { (moved($0.0), $0.1) }
+    out.refs = refs.map { (moved($0.0), $0.1, $0.2) }
+    return out
+  }
+
   func fittingAtoms(_ fitted: (AtomBox, _ location: Int) -> AtomBox) -> DisplayText {
     replacing(Attr.atom, with: fitted)
   }
@@ -275,6 +288,7 @@ struct InlineBuilder {
   var head: Int?
   /// how many images of each address came before, for MarkdownImageSlot.nth
   var imageCounts: [String: Int]
+  var figureStyle = FigureStyle()
   var out = DisplayText()
   private var boxCount = 0
   /// while an atom is written: where its source ends, for each unit it puts out
@@ -741,11 +755,11 @@ struct InlineBuilder {
       attrs[Attr.widthDependentAtom] = WidthDependentAtom(
         .image(
           WidthDependentImage(
-            image: img, nth: nth, natural: n, caption: caption(img, cs),
+            image: img, nth: nth, natural: n, caption: numberedCaption(img, cs),
             captionStrut: FontBook.font(cs.families, size: cs.size, weight: cs.weight),
             captionLineHeight: cs.size * CGFloat(m.captionLineHeight),
             captionGap: (CGFloat(m.captionMargin[0]), CGFloat(m.captionMargin[1])), margin: margin,
-            middleAboveBaseline: halfXHeight)))
+            middleAboveBaseline: halfXHeight, maximumSize: figureStyle.maximumSize)))
       out.dependsOnWidth = true
     } else {
       let figure =
@@ -765,6 +779,26 @@ struct InlineBuilder {
     s.color = Ink(.ink2)
     s.weight = 400
     return s
+  }
+
+  private func numberedCaption(_ img: MDImage, _ style: InlineStyle) -> DisplayText? {
+    let own = caption(img, style)
+    guard let prefix = figureStyle.captionPrefix else { return own }
+    return (own ?? DisplayText()).following(self.prefix(prefix, style: style))
+  }
+
+  func prefix(_ prefix: CaptionPrefix, style: InlineStyle) -> NSAttributedString {
+    var s = style
+    s.weight = prefix.weight ?? s.weight
+    s.italic = prefix.italic
+    s.color =
+      switch prefix.color {
+      case .caption: s.color
+      case .text: Ink(.ink)
+      case .accent: Ink(.accent)
+      case .link: Ink(.link)
+      }
+    return NSAttributedString(string: prefix.text, attributes: attributes(s))
   }
 
   private func caption(_ img: MDImage, _ style: InlineStyle) -> DisplayText? {

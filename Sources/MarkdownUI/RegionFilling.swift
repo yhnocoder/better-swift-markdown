@@ -1,0 +1,576 @@
+import CoreGraphics
+import Foundation
+import TypesetCore
+
+struct PlacedStack {
+  var origin: CGPoint
+  var width: CGFloat
+  var column: Int?
+  var rows: [FlowRow]
+  var height: CGFloat
+  var isText = false
+}
+
+struct FillState {
+  var cursor: TextCursor
+  var pending: [Int]
+  var placedAhead: [Int]
+  var stacks: [PlacedStack] = []
+  var relaxed: [RelaxedRule] = []
+  var forced: [OversizedItem] = []
+  var figuresAtTop = 0
+  var figuresAtBottom = 0
+  var linesInFirstColumn = 0
+
+  init(_ start: MarkdownPosition) {
+    cursor = start.text
+    pending = start.pending
+    placedAhead = start.placedAhead
+  }
+
+  var lastTextBlock: Int? { stacks.last(where: \.isText)?.rows.last?.start.block }
+
+  mutating func pass(from start: TextCursor, placed: Set<Int>, isFloating: (Int) -> Bool) {
+    let first = start.isAtBlockStart ? start.block : start.block + 1
+    if first < cursor.block {
+      for block in first..<cursor.block
+      where isFloating(block) && !placed.contains(block) && !placedAhead.contains(block) && !pending.contains(block) {
+        pending.append(block)
+      }
+    }
+    pending.removeAll { placed.contains($0) }
+    placedAhead.removeAll { $0 < cursor.block }
+  }
+
+  func isLike(_ other: FillState) -> Bool {
+    cursor == other.cursor && pending == other.pending && placedAhead == other.placedAhead
+      && relaxed == other.relaxed && forced == other.forced && figuresAtTop == other.figuresAtTop
+      && figuresAtBottom == other.figuresAtBottom
+  }
+}
+
+struct RegionFilling {
+  let flow: MarkdownFlow
+  let region: MarkdownRegion
+  let following: MarkdownRegion
+  let floats: FloatPolicy
+  let oversized: OversizedPolicy
+
+  private var isForced: Bool { oversized == .force }
+  private var textEnd: TextCursor { TextCursor(block: flow.count) }
+
+  // MARK: one column
+
+  private struct FilledColumn {
+    var rows: [FlowRow] = []
+    var sides: [SideFigure] = []
+    var height: CGFloat = 0
+    var cursor: TextCursor
+    var end: ColumnRows.End?
+    var relaxed: [RelaxedRule] = []
+  }
+
+  private enum ColumnResult {
+    case filled(FilledColumn)
+    case leftTo(Int)
+    case oversized(OversizedItem)
+  }
+
+  private struct ColumnWork {
+    var column: ColumnSpace
+    var later: [ColumnSpace]
+    var limit: Int
+    var elsewhere: Set<Int>
+    var sides: [Int] = []
+    var keepsBlocksWhole = false
+  }
+
+  private func fillColumn(_ work: ColumnWork, from cursor: TextCursor) -> (result: ColumnResult, nextHeight: CGFloat?) {
+    let columns = [work.column] + work.later
+    var made: [Int: ColumnRows] = [:]
+    var nextHeight: CGFloat?
+    let attempt = { (index: Int, allowed: KeepRule?) -> (ColumnFilling?, ColumnRows) in
+      let column = columns[index]
+      let rows =
+        made[index]
+        ?? ColumnRows(
+          flow, from: cursor, in: column, later: Array(columns[(index + 1)...]), limit: work.limit,
+          elsewhere: work.elsewhere, sides: work.sides, keepsBlocksWhole: work.keepsBlocksWhole, isForced: isForced)
+      made[index] = rows
+      let keep = flow.options.keep
+      let filler = ColumnFiller(
+        height: Double(column.height),
+        linesBeforeBreak: column.isLastInRegion ? keep.linesAtRegionBottom : keep.linesAtColumnBottom,
+        linesAfterBreak: column.isLastInRegion ? keep.linesAtRegionTop : keep.linesAtColumnTop)
+      let attempt = filler.fill(
+        givingUp: allowed, rowAt: { rows.row(at: $0, top: CGFloat($1))?.facts },
+        linesLeftInParagraph: rows.linesLeftInParagraph)
+      if index == 0, let next = attempt.nextHeight { nextHeight = min(nextHeight ?? .infinity, CGFloat(next)) }
+      return (attempt.filling, rows)
+    }
+    for allowed in [nil] + KeepRule.fromFirstToGiveUp.map(Optional.some) {
+      for index in columns.indices {
+        let (filling, rows) = attempt(index, allowed)
+        if rows.rows.isEmpty, let end = rows.end {
+          return (.filled(FilledColumn(cursor: end.cursor, end: end.reason)), nextHeight)
+        }
+        guard let filling else { continue }
+        return (index == 0 ? .filled(taken(filling, of: rows)) : .leftTo(index - 1), nextHeight)
+      }
+      if let item = made[0]?.tooLarge { return (.oversized(item), nextHeight) }
+    }
+    guard let rows = made[0], let first = rows.rows.first else {
+      return (.filled(FilledColumn(cursor: cursor)), nextHeight)
+    }
+    let height = first.facts.paddingAtCut.above + first.facts.padding.above + first.facts.height
+    let item = OversizedItem(
+      source: first.source,
+      neededSize: CGSize(width: work.column.width, height: height + first.facts.paddingAtCut.below))
+    guard isForced else { return (.oversized(item), nextHeight) }
+    if let roomier = work.later.firstIndex(where: { $0.height > work.column.height }) {
+      return (.leftTo(roomier), nextHeight)
+    }
+    var forced = first
+    forced.isForced = true
+    return (
+      .filled(FilledColumn(rows: [forced], height: CGFloat(height), cursor: first.next, end: nil)), nextHeight
+    )
+  }
+
+  private func taken(_ filling: ColumnFilling, of made: ColumnRows) -> FilledColumn {
+    let rows = Array(made.rows.prefix(filling.rowCount))
+    let sides = made.sides.filter { $0.firstRow < rows.count }
+    let last = rows[rows.count - 1]
+    return FilledColumn(
+      rows: rows, sides: sides,
+      height: sides.reduce(CGFloat(filling.height)) { max($0, $1.origin.y + $1.figure.size.height) },
+      cursor: filling.holdsEveryRow ? made.end?.cursor ?? last.next : last.next,
+      end: filling.holdsEveryRow ? made.end?.reason : nil,
+      relaxed: filling.brokenRules.map { RelaxedRule(rule: .init($0), source: last.source) })
+  }
+
+  // MARK: figures at the top and bottom of a column or a region
+
+  private struct Figures {
+    struct Placed {
+      let block: Int
+      let figure: SetFigure
+      let y: CGFloat
+      var end: CGFloat { y + figure.size.height }
+    }
+    var top: [Placed] = []
+    var bottom: [Placed] = []
+    var gapBelowTop: CGFloat = 0
+    var nextHeight: CGFloat?
+    var above: CGFloat { top.last.map { $0.end + gapBelowTop } ?? 0 }
+    var below: CGFloat { bottom.last?.end ?? 0 }
+  }
+
+  private func span(of block: Int) -> Span { flow.rules[block].span }
+
+  private func candidates(_ state: FillState, spanning: Span, limit: Int) -> [Int] {
+    if floats == .deferred, state.cursor != textEnd { return [] }
+    var out = state.pending.filter { span(of: $0) == spanning }
+    let first = state.cursor.block
+    for block in first..<max(first, min(limit, first + flow.greatestLead + 1)) {
+      let rule = flow.rules[block]
+      if block > first, rule.breakBefore == .region || (rule.breakBefore == .column && spanning == .column) { break }
+      let lead: Int
+      switch flow.placement(of: block) {
+      case .top(let most), .bottom(let most): lead = most
+      case .inline, .wrap: continue
+      }
+      let isPassed = block == first && !state.cursor.isAtBlockStart
+      if !isPassed, block - first <= lead, rule.span == spanning, !state.placedAhead.contains(block) {
+        out.append(block)
+      }
+    }
+    return out
+  }
+
+  private func figures(
+    _ state: FillState, spanning: Span, column: ColumnSpace, later: [ColumnSpace], limit: Int
+  ) -> Figures {
+    var out = Figures()
+    let isTextDone = state.cursor == textEnd
+    let most = max(isTextDone ? 1 : 0, flow.options.floatsPerRegion ?? .max)
+    for block in candidates(state, spanning: spanning, limit: limit) {
+      let placement = flow.placement(of: block)
+      if case .wrap(_, let width, let spacing) = placement, !isTextDone,
+        flow.hasRoom(beside: width, spacing, in: column.width)
+      {
+        continue
+      }
+      let isAtBottom = if case .bottom = placement { true } else { false }
+      let placed = isAtBottom ? state.figuresAtBottom + out.bottom.count : state.figuresAtTop + out.top.count
+      let figure = flow.figure(block, in: column.size)
+      let isBetterLater = later.contains {
+        $0.size != column.size && flow.figure(block, in: $0.size).fit.rank < figure.fit.rank
+      }
+      guard placed < most, isForced || figure.fit.rank < 2, !isBetterLater else { continue }
+      let gapToText = isTextDone ? 0 : flow.gap(after: block, before: state.cursor.block)
+      let previous = isAtBottom ? out.bottom.last : out.top.last
+      let start = previous.map { $0.end + flow.gap(after: $0.block, before: block) }
+      let y =
+        isAtBottom
+        ? start ?? gapToText : freeTop(from: start ?? 0, height: figure.size.height, in: column)
+      let here = Figures.Placed(block: block, figure: figure, y: y)
+      let needed = here.end + (isAtBottom ? out.above : out.below)
+      guard needed <= column.height + ColumnFiller.tolerance else {
+        out.nextHeight = min(out.nextHeight ?? .infinity, needed)
+        continue
+      }
+      if isAtBottom {
+        out.bottom.append(here)
+      } else {
+        out.top.append(here)
+        out.gapBelowTop = gapToText
+      }
+    }
+    return out
+  }
+
+  private func freeTop(from top: CGFloat, height: CGFloat, in column: ColumnSpace) -> CGFloat {
+    TextRooms(obstacles: column.obstacles, width: column.width, narrowestLine: column.width)?
+      .room(from: top, height: height).top ?? top
+  }
+
+  private func stack(_ figure: SetFigure, at origin: CGPoint, column: Int?) -> PlacedStack {
+    PlacedStack(origin: origin, width: figure.size.width, column: column, rows: figure.rows, height: figure.size.height)
+  }
+
+  private func take(_ figures: Figures, in column: ColumnSpace, index: Int?, into state: inout FillState) {
+    for block in (figures.top + figures.bottom).map(\.block) {
+      if case .tooLarge(let size) = flow.figure(block, in: column.size).fit {
+        state.forced.append(OversizedItem(source: flow.document.blocks[block].range, neededSize: size))
+      }
+      if state.pending.contains(block) {
+        state.pending.removeAll { $0 == block }
+      } else {
+        state.placedAhead.append(block)
+      }
+    }
+    for placed in figures.top {
+      state.stacks.append(stack(placed.figure, at: CGPoint(x: column.x, y: column.top + placed.y), column: index))
+    }
+    state.placedAhead.sort()
+    state.figuresAtTop += figures.top.count
+    state.figuresAtBottom += figures.bottom.count
+  }
+
+  // MARK: columns side by side
+
+  private enum SegmentEnd: Equatable {
+    case limit
+    case full
+    case explicitBreak
+    case oversized(OversizedItem)
+  }
+
+  private struct Segment {
+    var state: FillState
+    var end: SegmentEnd
+    var bottom: CGFloat
+    var nextHeight: CGFloat?
+  }
+
+  private var laterRegion: [ColumnSpace] {
+    following.columns.enumerated().map { i, column in
+      ColumnSpace(
+        x: column.x, top: 0, width: column.width, height: following.height, fullHeight: following.height,
+        isLastInRegion: i == following.columns.count - 1)
+    }
+  }
+
+  private func space(_ column: MarkdownRegion.Column, top: CGFloat, height: CGFloat, isLast: Bool) -> ColumnSpace {
+    ColumnSpace(
+      x: column.x, top: top, width: column.width, height: height, fullHeight: region.height, isLastInRegion: isLast,
+      obstacles: region.exclusions.map { $0.offsetBy(dx: -column.x, dy: -top) }
+        .filter { $0.maxY > 0 && $0.maxX > 0 && $0.minX < column.width })
+  }
+
+  private func fillColumns(from start: FillState, top: CGFloat, height: CGFloat, limit: Int) -> Segment {
+    var out = Segment(state: start, end: .full, bottom: top)
+    let spaces = region.columns.enumerated().map { i, column in
+      space(column, top: top, height: height, isLast: i == region.columns.count - 1)
+    }
+    var bottomFigures: [(Figures, Int)] = []
+    columns: for (i, whole) in spaces.enumerated() {
+      let state = out.state
+      let isTextDone = state.cursor.block >= limit
+      let rule = isTextDone ? .none : flow.rules[state.cursor.block].breakBefore
+      if rule == .region, state.cursor.isAtBlockStart, state.lastTextBlock != nil {
+        out.end = .explicitBreak
+        break
+      }
+      let later = Array(spaces[(i + 1)...]) + laterRegion
+      let figures = self.figures(state, spanning: .column, column: whole, later: later, limit: limit)
+      if let next = figures.nextHeight { out.nextHeight = min(out.nextHeight ?? .infinity, next) }
+      take(figures, in: whole, index: i, into: &out.state)
+      if let last = figures.top.last { out.bottom = max(out.bottom, top + last.end) }
+      if !figures.bottom.isEmpty { bottomFigures.append((figures, i)) }
+      if isTextDone {
+        out.end = .limit
+        if hasPendingInColumns(out.state) { continue }
+        break
+      }
+      let reserved = figures.above + figures.below
+      let column = space(
+        region.columns[i], top: top + figures.above, height: height - reserved, isLast: whole.isLastInRegion)
+      let elsewhere = Set(out.state.pending + out.state.placedAhead)
+      let work = ColumnWork(
+        column: column, later: later, limit: limit, elsewhere: elsewhere,
+        sides: out.state.pending.filter { isWrapped($0) && span(of: $0) == .column })
+      let (result, nextHeight) = fillColumn(work, from: out.state.cursor)
+      if let nextHeight { out.nextHeight = min(out.nextHeight ?? .infinity, nextHeight + reserved) }
+      switch result {
+      case .oversized(let item):
+        out.end = .oversized(item)
+        break columns
+      case .leftTo(let index):
+        out.end = .full
+        if index >= spaces.count - i - 1 { break columns }
+      case .filled(let filled):
+        out.bottom = max(out.bottom, column.top + filled.height + figures.below)
+        add(filled, at: CGPoint(x: column.x, y: column.top), width: column.width, column: i, to: &out.state)
+        switch filled.end {
+        case .limit:
+          out.end = .limit
+          if limit == flow.count, hasPendingInColumns(out.state) { continue }
+          break columns
+        case .explicitBreak(let kind):
+          out.end = .explicitBreak
+          if kind == .region || i == spaces.count - 1 { break columns }
+        case nil:
+          out.end = .full
+        }
+      }
+    }
+    let foot = if case .full = out.end { top + height } else { out.bottom }
+    for (figures, i) in bottomFigures {
+      for placed in figures.bottom {
+        out.state.stacks.append(
+          stack(placed.figure, at: CGPoint(x: spaces[i].x, y: foot - figures.below + placed.y), column: i))
+      }
+      out.bottom = max(out.bottom, foot)
+    }
+    return out
+  }
+
+  private func isWrapped(_ block: Int) -> Bool {
+    if case .wrap = flow.placement(of: block) { true } else { false }
+  }
+
+  private func add(_ filled: FilledColumn, at origin: CGPoint, width: CGFloat, column: Int?, to state: inout FillState)
+  {
+    let start = state.cursor
+    state.cursor = filled.cursor
+    state.relaxed += filled.relaxed
+    for row in filled.rows where row.isForced {
+      state.forced.append(OversizedItem(source: row.source, neededSize: row.neededSize))
+    }
+    for side in filled.sides {
+      let place = CGPoint(x: origin.x + side.origin.x, y: origin.y + side.origin.y)
+      state.stacks.append(stack(side.figure, at: place, column: column))
+    }
+    if !filled.rows.isEmpty {
+      state.stacks.append(
+        PlacedStack(
+          origin: origin, width: width, column: column, rows: filled.rows, height: filled.height, isText: true))
+    }
+    if column ?? 0 == 0 { state.linesInFirstColumn += filled.rows.filter(\.countsAsBodyLine).count }
+    let placed = Set(filled.rows.map(\.start.block) + filled.sides.map(\.block))
+    state.pass(from: start, placed: placed) { flow.placement(of: $0) != .inline }
+  }
+
+  private func balanced(_ whole: Segment, from start: FillState, top: CGFloat, limit: Int) -> Segment {
+    guard region.columns.count > 1 else { return whole }
+    let rows = whole.state.stacks.dropFirst(start.stacks.count).flatMap(\.rows)
+    let isEven = Set(region.columns.map(\.width)).count == 1 && region.exclusions.isEmpty
+    let content = rows.reduce(0) { $0 + $1.facts.height }
+    let first = isEven ? content / Double(region.columns.count) : 0
+    let shorter = ColumnBalance.smallestHeight(from: first, below: Double(whole.bottom - top)) { height in
+      let trial = fillColumns(from: start, top: top, height: CGFloat(height), limit: limit)
+      let isComplete = trial.end == whole.end && trial.state.isLike(whole.state)
+      return (isComplete ? trial : nil, trial.nextHeight.map { Double($0) })
+    }
+    return shorter ?? whole
+  }
+
+  // MARK: the region
+
+  func fill(from start: MarkdownPosition, minimumStartLines: Int) -> MarkdownFragment {
+    var state = FillState(start)
+    var used: CGFloat = 0
+    var reason: EndReason?
+    var wideFigures: Figures?
+    var isJustBelowFigures = false
+    var beforeHeading: (state: FillState, used: CGFloat)?
+    let wide = { space(region.fullWidthColumn, top: used, height: region.height - used, isLast: true) }
+
+    while reason == nil {
+      let isAtHeading = isSpanningHeading(state.cursor)
+      if wideFigures == nil, !isAtHeading {
+        let column = wide()
+        let figures = self.figures(state, spanning: .all, column: column, later: laterWide, limit: flow.count)
+        take(figures, in: column, index: nil, into: &state)
+        used += figures.above
+        isJustBelowFigures = !figures.top.isEmpty
+        wideFigures = figures
+        continue
+      }
+      let isTextDone = state.cursor == textEnd
+      if isTextDone, !hasPendingInColumns(state) { break }
+      if !isTextDone, state.cursor.isAtBlockStart, flow.rules[state.cursor.block].breakBefore == .region,
+        state.lastTextBlock != nil
+      {
+        reason = .explicitBreak
+        break
+      }
+      let last = isJustBelowFigures || isTextDone ? nil : state.lastTextBlock
+      let top = used + (last.map { flow.gap(after: $0, before: state.cursor.block) } ?? 0)
+      let bottom = region.height - (wideFigures?.below ?? 0)
+      isJustBelowFigures = false
+      if !isTextDone, isSpanning(state.cursor.block) {
+        let before = (state, used)
+        reason = addSpanning(to: &state, used: &used, top: top, bottom: bottom)
+        beforeHeading = reason == nil && isAtHeading ? beforeHeading ?? before : nil
+        continue
+      }
+      let limit = (state.cursor.block..<flow.count).first { isSpanning($0) } ?? flow.count
+      var segment = fillColumns(from: state, top: top, height: bottom - top, limit: limit)
+      if isBalanced(segment.end, isOver: limit == flow.count) {
+        segment = balanced(segment, from: state, top: top, limit: limit)
+      }
+      if let before = beforeHeading, !hasBodyBelowHeading(segment, state) {
+        if before.state.lastTextBlock != nil {
+          (state, used) = before
+          reason = .regionFull
+          break
+        }
+        if let heading = state.stacks.last(where: \.isText)?.rows.last {
+          segment.state.relaxed.append(RelaxedRule(rule: .headingWithBody, source: heading.source))
+        }
+      }
+      beforeHeading = nil
+      if segment.state.stacks.count > state.stacks.count { used = max(used, segment.bottom) }
+      state = segment.state
+      switch segment.end {
+      case .limit where limit == flow.count: reason = state.pending.isEmpty ? .finished : .regionFull
+      case .limit: break
+      case .full: reason = .regionFull
+      case .explicitBreak: reason = .explicitBreak
+      case .oversized(let item): reason = .oversized(item)
+      }
+    }
+
+    if let figures = wideFigures, !figures.bottom.isEmpty {
+      let foot = reason == .regionFull && state.cursor != textEnd ? region.height - figures.below : used
+      let x = region.fullWidthColumn.x
+      for placed in figures.bottom {
+        state.stacks.append(stack(placed.figure, at: CGPoint(x: x, y: foot + placed.y), column: nil))
+      }
+      used = foot + figures.below
+    }
+    return finished(state, from: start, used: used, reason: reason, minimumStartLines: minimumStartLines)
+  }
+
+  private func isBalanced(_ end: SegmentEnd, isOver: Bool) -> Bool {
+    switch end {
+    case .limit: !isOver || region.balance != .never
+    case .explicitBreak: region.balance == .always
+    case .full, .oversized: false
+    }
+  }
+
+  private func hasPendingInColumns(_ state: FillState) -> Bool {
+    state.pending.contains { span(of: $0) == .column }
+  }
+
+  private var laterWide: [ColumnSpace] {
+    [
+      ColumnSpace(
+        x: following.fullWidthColumn.x, top: 0, width: following.fullWidthColumn.width, height: following.height,
+        fullHeight: following.height, isLastInRegion: true)
+    ]
+  }
+
+  private func isSpanning(_ block: Int) -> Bool {
+    guard span(of: block) == .all else { return false }
+    return flow.placement(of: block) == .inline
+  }
+
+  private func isSpanningHeading(_ cursor: TextCursor) -> Bool {
+    guard cursor.block < flow.count, isSpanning(cursor.block) else { return false }
+    if case .heading = flow.document.blocks[cursor.block].kind { return true }
+    return false
+  }
+
+  private func hasBodyBelowHeading(_ segment: Segment, _ before: FillState) -> Bool {
+    if case .limit = segment.end { return true }
+    let added = segment.state.stacks.dropFirst(before.stacks.count).filter(\.isText)
+    guard let column = added.compactMap(\.column).min() else { return false }
+    let rows = added.filter { $0.column == column }.flatMap(\.rows)
+    return rows.contains { $0.facts.role == .figure }
+      || rows.filter(\.countsAsBodyLine).count >= flow.options.keep.linesAfterHeading
+  }
+
+  private func addSpanning(
+    to state: inout FillState, used: inout CGFloat, top: CGFloat, bottom: CGFloat
+  ) -> EndReason? {
+    let column = space(region.fullWidthColumn, top: top, height: bottom - top, isLast: true)
+    let work = ColumnWork(
+      column: column, later: laterWide, limit: state.cursor.block + 1,
+      elsewhere: Set(state.pending + state.placedAhead), keepsBlocksWhole: true)
+    switch fillColumn(work, from: state.cursor).result {
+    case .oversized(let item): return .oversized(item)
+    case .leftTo: return .regionFull
+    case .filled(let filled):
+      add(filled, at: CGPoint(x: column.x, y: top), width: column.width, column: nil, to: &state)
+      used = top + filled.height
+      if case .limit = filled.end { return nil }
+      return .regionFull
+    }
+  }
+
+  private func canEverFit(_ block: Int) -> Bool {
+    let fits = { (region: MarkdownRegion) in
+      let columns = span(of: block) == .all ? [region.fullWidthColumn] : region.columns
+      return columns.contains { column in
+        let size = ColumnSize(width: column.width, height: region.height)
+        let figure = flow.figure(block, in: size)
+        let obstacles = region.exclusions.map { $0.offsetBy(dx: -column.x, dy: 0) }
+        let top =
+          TextRooms(obstacles: obstacles, width: column.width, narrowestLine: column.width)?
+          .room(from: 0, height: figure.size.height).top ?? 0
+        return figure.fit.rank < 2 && top + figure.size.height <= region.height + ColumnFiller.tolerance
+      }
+    }
+    return fits(region) || fits(following)
+  }
+
+  private func finished(
+    _ state: FillState, from start: MarkdownPosition, used: CGFloat, reason: EndReason?, minimumStartLines: Int
+  ) -> MarkdownFragment {
+    let isOver = state.cursor == textEnd && state.pending.isEmpty
+    if start == .start, !isOver, state.linesInFirstColumn < minimumStartLines {
+      return MarkdownFragment(flow, region, from: start, FillState(start), usedHeight: 0, endReason: .tooFewStartLines)
+    }
+    let waiting = state.pending.filter { !canEverFit($0) }.map { block in
+      OversizedItem(source: flow.document.blocks[block].range, neededSize: neededSize(block))
+    }
+    var endReason = reason ?? (isOver ? .finished : .regionFull)
+    if state.stacks.isEmpty, state.cursor == textEnd, let first = waiting.first, waiting.count == state.pending.count {
+      endReason = .oversized(first)
+    }
+    return MarkdownFragment(flow, region, from: start, state, usedHeight: used, endReason: endReason, waiting: waiting)
+  }
+
+  private func neededSize(_ block: Int) -> CGSize {
+    let width = span(of: block) == .all ? region.fullWidthColumn.width : region.columns.map(\.width).max() ?? 0
+    if case .tooLarge(let size) = flow.figure(block, in: ColumnSize(width: width, height: region.height)).fit {
+      return size
+    }
+    return .zero
+  }
+}

@@ -186,6 +186,11 @@ struct ColumnContentWidths {
   }
 }
 
+struct FigureStyle {
+  var maximumSize: CGSize?
+  var captionPrefix: CaptionPrefix?
+}
+
 struct BlockCounters: Equatable {
   var tables = 0
   var codes = 0
@@ -411,6 +416,8 @@ struct BlockPreparer {
   let head: Int?
   let memo: LayoutMemo?
   var counters: BlockCounters
+  var wrapsCode = false
+  var figureStyle = FigureStyle()
   let gaps: BlockGaps
   private var nesting = 0
   private var context = TextContext.body
@@ -466,7 +473,7 @@ struct BlockPreparer {
       return .text(
         text(
           t, b.inlines, style: tracked(style, by: paragraph), lineHeightRatio: lineHeight,
-          setting: lineSetting(b, t, paragraph, fontSize: style.size), role: isOnlyAnImage(b, t) ? .figure : .body))
+          setting: lineSetting(b, paragraph, fontSize: style.size), role: b.onlyImage == nil ? .body : .figure))
     case .heading(let level):
       guard let t = b.inlineText else { return .nothing }
       let l = min(5, max(0, level - 1))
@@ -528,25 +535,12 @@ struct BlockPreparer {
     return s
   }
 
-  private func lineSetting(_ b: MDBlock, _ text: MDText, _ paragraph: ParagraphStyle, fontSize: CGFloat) -> LineSetting
-  {
-    let hasNarrowedImage = images(b).contains { $0.width != nil }
-    let isFigure = isOnlyAnImage(b, text) && (nesting == 0 || hasNarrowedImage)
+  private func lineSetting(_ b: MDBlock, _ paragraph: ParagraphStyle, fontSize: CGFloat) -> LineSetting {
+    let hasNarrowedImage = b.directImages.contains { $0.width != nil }
+    let isFigure = b.onlyImage != nil && (nesting == 0 || hasNarrowedImage)
     if isFigure { return LineSetting(alignment: .center) }
     let isCentred = hasNarrowedImage || (nesting == 0 && m.center)
     return LineSetting(paragraph, alignment: paragraph.alignment ?? (isCentred ? .center : .left), fontSize: fontSize)
-  }
-
-  private func images(_ b: MDBlock) -> [MDImage] {
-    b.inlines.compactMap { inline -> MDImage? in
-      guard case .atom(.image(let image)) = inline.kind else { return nil }
-      return image
-    }
-  }
-
-  private func isOnlyAnImage(_ b: MDBlock, _ text: MDText) -> Bool {
-    images(b).count == 1 && b.inlines.count == 1
-      && text.string.trimmingCharacters(in: .whitespaces).utf16.count == b.inlines[0].range.count
   }
 
   private func sourceStyle(in style: InlineStyle, size: Double, color: InkRole) -> InlineStyle {
@@ -574,6 +568,7 @@ struct BlockPreparer {
   ) -> PreparedText {
     var ib = InlineBuilder(typography: typography, resources: resources, imageCounts: counters.images)
     ib.head = head
+    if role == .figure, nesting == 0 { ib.figureStyle = figureStyle }
     let d = ib.build(text, inlines, style)
     counters.images = ib.imageCounts
     return PreparedText(display: d, style: style, lineHeightRatio: lineHeightRatio, setting: setting, role: role)
@@ -689,7 +684,7 @@ struct BlockPreparer {
   }
 
   private mutating func code(body: Range<Int>, language: String?, _ b: MDBlock) -> PreparedCode {
-    let wraps = info?.wrap?.contains(counters.codes) ?? false
+    let wraps = wrapsCode || info?.wrap?.contains(counters.codes) ?? false
     counters.codes += 1
     let code = b.code
     let text = code?.string ?? sourceText(body)
@@ -790,7 +785,7 @@ struct BlockPreparer {
       if case .ok = natural {
         diagram = PreparedDiagram(
           natural: natural, source: drawn, renderer: r, fonts: typography.fonts.body,
-          nodeCornerRadius: nodeCornerRadius)
+          nodeCornerRadius: nodeCornerRadius, maximumSize: figureStyle.maximumSize)
       }
     }
     if let code { return .openDiagram(code, diagram, gap: CGFloat(m.codeMargin)) }
@@ -867,12 +862,17 @@ struct BlockPreparer {
       var cs = style
       cs.size = m.em(m.captionSize)
       cs.color = Ink(.ink2)
+      var words = text(
+        cap.text, cap.inlines, style: cs, lineHeightRatio: CGFloat(m.captionLineHeight),
+        setting: LineSetting(alignment: .center), role: .caption)
+      if let prefix = figureStyle.captionPrefix {
+        let ib = InlineBuilder(typography: typography, resources: resources)
+        words.display = words.display.following(ib.prefix(prefix, style: cs))
+      }
       let marginLeftToCaption = CGFloat(m.captionMargin[1] - m.tableMargin)
       caption = (
         CGFloat(m.captionMargin[0]),
-        text(
-          cap.text, cap.inlines, style: cs, lineHeightRatio: CGFloat(m.captionLineHeight),
-          setting: LineSetting(alignment: .center), role: .caption),
+        words,
         max(0, marginLeftToCaption)
       )
     }
