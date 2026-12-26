@@ -41,7 +41,13 @@ extension MDBlock {
     case .ref(let label, let target): reference(label, target)
     case .html: ""
     case .lineBreak: " "
-    case .annotation(let text, _, _, _): text
+    case .annotation(let text, _, _, _): plainText(ofWords: text, reference)
     }
+  }
+
+  private static func plainText(ofWords words: String, _ reference: (String, String?) -> String) -> String {
+    let blocks = MarkdownDocument(words).blocks
+    guard blocks.count == 1, blocks[0].kind == .paragraph else { return words }
+    return blocks[0].plainText(reference: reference)
   }
 }

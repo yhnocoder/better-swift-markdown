@@ -5,18 +5,35 @@ public struct MarkdownPage: Sendable {
     public let origin: CGPoint
     public let fragment: MarkdownFragment
 
+    public init(origin: CGPoint, fragment: MarkdownFragment) {
+      self.origin = origin
+      self.fragment = fragment
+    }
+
     var frame: CGRect {
       let columns = fragment.region.fullWidthColumn
       return CGRect(x: origin.x + columns.x, y: origin.y, width: columns.width, height: fragment.usedHeight)
     }
 
     func toPage(_ rect: CGRect) -> CGRect { rect.offsetBy(dx: origin.x, dy: origin.y) }
+
+    func toPage(_ formula: MarkdownFragment.Formula) -> MarkdownFragment.Formula {
+      MarkdownFragment.Formula(
+        source: formula.source, frame: toPage(formula.frame), isRepeated: formula.isRepeated)
+    }
+
     func toPart(_ point: CGPoint) -> CGPoint { CGPoint(x: point.x - origin.x, y: point.y - origin.y) }
   }
 
   public let index: Int
   public let size: CGSize
   public let parts: [Part]
+
+  public init(index: Int, size: CGSize, parts: [Part]) {
+    self.index = index
+    self.size = size
+    self.parts = parts
+  }
 
   public var isEmpty: Bool { parts.allSatisfy(\.fragment.isEmpty) }
 
@@ -30,6 +47,14 @@ public struct MarkdownPage: Sendable {
     parts.flatMap { part in
       part.fragment.links.map { MarkdownLink(target: $0.target, source: $0.source, rects: $0.rects.map(part.toPage)) }
     }
+  }
+
+  public var headings: [PagedHeading] {
+    parts.flatMap(\.fragment.headings).map { PagedHeading(heading: $0, page: index) }
+  }
+
+  public var formulas: [MarkdownFragment.Formula] {
+    parts.flatMap { part in part.fragment.formulas.map(part.toPage) }
   }
 
   public var images: [MarkdownImageSlot] {
@@ -55,8 +80,7 @@ public struct MarkdownPage: Sendable {
 
   public func formula(at point: CGPoint) -> MarkdownFragment.Formula? {
     for part in parts {
-      guard let formula = part.fragment.formula(at: part.toPart(point)) else { continue }
-      return MarkdownFragment.Formula(source: formula.source, frame: part.toPage(formula.frame))
+      if let formula = part.fragment.formula(at: part.toPart(point)) { return part.toPage(formula) }
     }
     return nil
   }

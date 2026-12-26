@@ -40,6 +40,7 @@ public final class MarkdownFragment: @unchecked Sendable {
   var items: [Item] { stacks.map(\.item) }
 
   public var isEmpty: Bool { stacks.isEmpty }
+  var hasText: Bool { stacks.contains(where: \.isText) }
   public var isFinished: Bool { endReason == .finished }
 
   init(

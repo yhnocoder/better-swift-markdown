@@ -149,6 +149,39 @@ struct PDFTests {
     #expect(places.count == 3 && Set(links) == places && places.allSatisfy { $0.hasPrefix("one/") })
   }
 
+  @Test func pagesPutTogetherByHandHaveTheMarksAndHeadingsOfAPaginator() async throws {
+    let flow = FlowTests.flow(Self.source)
+    let paginator = MarkdownPaginator(flow) { page in
+      PaginatorTests.template(PaginatorTests.region(page == 0 ? 120 : 200))
+    }
+    let origin = try #require(paginator.template(0).regions.first).origin
+    var pages: [MarkdownPage] = []
+    var end = MarkdownPosition.start
+    repeat {
+      let fragment = flow.fill(PaginatorTests.region(pages.isEmpty ? 120 : 200), from: end, oversized: .force)
+      pages.append(
+        MarkdownPage(
+          index: pages.count + 7, size: paginator.template(0).size,
+          parts: [MarkdownPage.Part(origin: origin, fragment: fragment)]))
+      end = fragment.end
+    } while !(pages.last?.parts[0].fragment.isFinished ?? true)
+    let marks = PDFPageMarks.marks(on: pages, placePrefix: "a/", link: Self.destinations)
+    let expected = try await paginator.pdfMarks(placePrefix: "a/", link: Self.destinations)
+    #expect(marks == expected)
+    #expect(Set(marks.flatMap(\.places.keys)).count == 3)
+    let headings = try await paginator.headings().map { PagedHeading(heading: $0.heading, page: $0.page + 7) }
+    #expect(pages.flatMap(\.headings) == headings && headings.count == 3)
+  }
+
+  @Test func aJumpToAPageLeftOutIsNotWritten() async throws {
+    let pages = try await Self.paginator().allPages()
+    let marks = PDFPageMarks.marks(on: [pages[0]], link: Self.destinations)
+    let targets = try #require(marks.first).links.map(\.target)
+    #expect(targets.contains { if case .url = $0 { true } else { false } })
+    let names = targets.compactMap { if case .place(let name) = $0 { name } else { nil } }
+    #expect(Set(names) == Set(marks[0].places.keys) && names.count == 1)
+  }
+
   @Test func headingsBecomeBookmarks() async throws {
     let url = try Self.temporaryFile()
     defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }

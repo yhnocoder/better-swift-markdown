@@ -18,7 +18,7 @@ struct FlowInputs: Sendable {
   var rules: [BlockRule]
 }
 
-struct BlockSettings: Equatable {
+struct BlockSettings: Hashable {
   var rule: BlockRule
   var tables: [MDLayoutInfo.Table?]
   var wrappedCodes: [Int]
@@ -62,6 +62,11 @@ extension MarkdownFlow {
   fileprivate struct BlockMatching {
     let ids: [BlockID]
 
+    private struct Content: Hashable {
+      let text: ArraySlice<UInt16>
+      let settings: BlockSettings
+    }
+
     init(from old: MarkdownFlow, to new: MarkdownFlow) {
       let (oldText, newText) = (Array(old.document.source.utf16), Array(new.document.source.utf16))
       let (oldBlocks, newBlocks) = (old.document.blocks, new.document.blocks)
@@ -81,12 +86,15 @@ extension MarkdownFlow {
         (oldEnd, newEnd) = (oldEnd - 1, newEnd - 1)
         ids[newEnd] = old.ids[oldEnd]
       }
-      var unmatched = Dictionary(grouping: first..<oldEnd) { oldText[oldBlocks[$0].range] }
+      let unmatched = Dictionary(grouping: first..<oldEnd) {
+        Content(text: oldText[oldBlocks[$0].range], settings: old.settings(of: $0))
+      }
+      var taken: [Content: Int] = [:]
       for j in first..<newEnd {
-        let text = newText[newBlocks[j].range]
-        guard var same = unmatched[text], let at = same.firstIndex(where: { isSame($0, j) }) else { continue }
-        ids[j] = old.ids[same.remove(at: at)]
-        unmatched[text] = same
+        let content = Content(text: newText[newBlocks[j].range], settings: new.settings(of: j))
+        guard let i = unmatched[content]?[safe: taken[content, default: 0]], isSame(i, j) else { continue }
+        ids[j] = old.ids[i]
+        taken[content, default: 0] += 1
       }
       self.ids = ids.map { $0 ?? .new() }
     }

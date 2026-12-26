@@ -107,6 +107,22 @@ struct PaginatorTests {
     }
   }
 
+  @Test(arguments: [0, 2, 6]) func aSideFigureOnItsOwnRowDoesNotHideTheBreakBelowIt(_ above: Int) async throws {
+    let source = "\(Self.paragraphs(above))\n\n![](small.png)\n\nturned\n\nlast"
+    let flow = FlowTests.flow(source) { block in
+      var rule = BlockRule()
+      if block.onlyImage != nil { rule.placement = .wrap(side: .left, width: 390, spacing: 8) }
+      if block.inlineText?.string == "turned" { rule.breakBefore = .region }
+      return rule
+    }
+    let pages = try await MarkdownPaginator(flow) { _ in
+      Self.template(Self.region(100), Self.region(100), Self.region(100))
+    }.allPages()
+    #expect(pages.count == 2)
+    #expect(pages[0].images.count == 1 && pages[1].images.isEmpty)
+    #expect(pages[1].parts.map(\.fragment.shownText) == [["turned", "last"]])
+  }
+
   @Test func pagesWithoutRegionsAreBlankAndTheTextGoesOn() async throws {
     let flow = FlowTests.flow(Self.paragraphs(20))
     let noColumns = MarkdownRegion(columns: [], height: 100)
@@ -177,6 +193,7 @@ struct PaginatorTests {
       guard shown.count == 1 else { continue }
       checked += 1
       #expect(try await paginator.page(containing: offset) == shown[0], "\(offset)")
+      #expect(pages.indices.filter { pages[$0].parts[0].fragment.shows(offset) } == shown, "\(offset)")
     }
     #expect(checked > 0)
     #expect(try await paginator.page(containing: sample.source.utf16.count + 9) != nil)
@@ -260,6 +277,12 @@ struct PaginatorTests {
       let pages = try await paginator.allPages()
       #expect(Self.pagesShowing(heading.heading.source.lowerBound + 4, in: pages) == [heading.page])
     }
+  }
+
+  @Test func anAnnotatedHeadingHasTheWordsItShows() async throws {
+    let source = "# {about **the** [[Sealed]]|note|red}\n\n## {# x|note|red} and {a $x$|b|blue}"
+    let headings = try await MarkdownPaginator(FlowTests.flow(source)) { _ in Self.template(Self.region()) }.headings()
+    #expect(headings.map(\.heading.text) == ["about the Sealed title", "# x and a x"])
   }
 
   @Test func linksKnowTheirTargetAndEveryLineTheyAreOn() async throws {

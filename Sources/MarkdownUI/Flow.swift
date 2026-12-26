@@ -8,6 +8,7 @@ public final class MarkdownFlow: @unchecked Sendable {
   let counters: [BlockCounters]
   private(set) var ids: [BlockID] = []
   private(set) var farthestLead: [Int] = []
+  private(set) var textBlocks: [Int] = []
   private let gaps: BlockGaps
   private let edges: [BlockGaps.Edges]
   private let lock = NSLock()
@@ -52,13 +53,9 @@ public final class MarkdownFlow: @unchecked Sendable {
     }
     prepared = Array(repeating: nil, count: document.blocks.count)
     kept = Array(repeating: nil, count: document.blocks.count)
-    farthestLead = Self.farthestLeads(
-      document.blocks.indices.map { block in
-        switch placement(of: block) {
-        case .top(let lead), .bottom(let lead): lead
-        case .inline, .wrap: 0
-        }
-      })
+    let leads = document.blocks.indices.map(maximumLead)
+    farthestLead = Self.farthestLeads(leads)
+    textBlocks = Self.textBlocks(before: leads)
     self.ids = ids(self)
   }
 
@@ -132,7 +129,7 @@ public final class MarkdownFlow: @unchecked Sendable {
     }
     let taken = ids.indices.map { i -> KeptBlock? in
       guard let from = placeOfID[ids[i]] else { return nil }
-      return counters[i].numbersAlike(old.counters[from], for: counters[i + 1]) ? blocks[from] : nil
+      return counters[i].numbersAlike(old.counters[from], for: document.blocks[i]) ? blocks[from] : nil
     }
     lock.withLock { kept = taken }
   }
@@ -291,6 +288,12 @@ struct BlockCounter {
       if let caption = table.caption { add(caption.inlines) }
     case .math, .rule, .html: break
     }
+  }
+
+  static func counters(of block: MDBlock) -> BlockCounters {
+    var count = BlockCounter { _ in true }
+    count.add(block)
+    return count.counters
   }
 
   private mutating func add(_ inlines: [MDInline]) {

@@ -10,6 +10,11 @@ public enum MarkdownPaginationError: Error, Sendable, Hashable {
 public struct PagedHeading: Sendable, Hashable {
   public var heading: MarkdownHeading
   public var page: Int
+
+  public init(heading: MarkdownHeading, page: Int) {
+    self.heading = heading
+    self.page = page
+  }
 }
 
 public struct PagedOversizedItem: Sendable, Hashable {
@@ -229,7 +234,7 @@ public final class MarkdownPaginator: Sendable {
     var isFinished = false
     var searchedThrough = index
     reader.reach(start.text.block)
-    let turnBefore = reader.turnsPage(at: start.text)
+    var hasText = false
     for (i, placed) in regions.enumerated() {
       try cancellation.check()
       let following: MarkdownRegion?
@@ -245,7 +250,8 @@ public final class MarkdownPaginator: Sendable {
       end = fragment.end
       isFinished = fragment.isFinished
       if isFinished { break }
-      if let turn = reader.turnsPage(at: end.text), turn != turnBefore { break }
+      hasText = hasText || fragment.hasText
+      if hasText, reader.turnsPage(at: end.text) { break }
     }
     let fragments = parts.map(\.fragment)
     let record = PageRecord(

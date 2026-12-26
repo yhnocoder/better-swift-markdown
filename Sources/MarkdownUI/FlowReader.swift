@@ -61,15 +61,24 @@ final class FlowReader {
     reach((block..<count).first { flow.placement(of: $0) == .inline } ?? count)
   }
 
-  func turnsPage(at cursor: TextCursor) -> Int? {
-    guard cursor.isAtBlockStart else { return nil }
-    let next = nextInText(from: cursor.block)
-    return (cursor.block..<min(count, next + 1)).first { flow.rules[$0].breakBefore == .region }
+  func turnsPage(at cursor: TextCursor) -> Bool {
+    guard cursor.isAtBlockStart else { return false }
+    let next = reach((cursor.block..<count).first { !flow.isFloating($0) } ?? count)
+    return (cursor.block..<min(count, next + 1)).contains { flow.rules[$0].breakBefore == .region }
   }
 }
 
 extension MarkdownFlow {
   func isSpanning(_ block: Int) -> Bool { rules[block].span == .all && placement(of: block) == .inline }
+
+  func isFloating(_ block: Int) -> Bool { maximumLead(of: block) != nil }
+
+  func maximumLead(of block: Int) -> Int? {
+    switch placement(of: block) {
+    case .top(let lead), .bottom(let lead): lead
+    case .inline, .wrap: nil
+    }
+  }
 
   fileprivate func nextSpanning(from block: Int) -> Int { (block..<count).first(where: isSpanning) ?? count }
 
@@ -79,21 +88,24 @@ extension MarkdownFlow {
     for block in first..<max(first, min(limit, farthestLead[first] + 1)) {
       let rule = rules[block]
       if block > first, rule.breakBefore == .region || (rule.breakBefore == .column && spanning == .column) { break }
-      let lead: Int
-      switch placement(of: block) {
-      case .top(let most), .bottom(let most): lead = most
-      case .inline, .wrap: continue
-      }
+      guard let lead = maximumLead(of: block) else { continue }
       let isPassed = block == first && !cursor.isAtBlockStart
-      if !isPassed, block - first <= lead, rule.span == spanning { out.append(block) }
+      if !isPassed, textBlocks[block] - textBlocks[first] <= lead, rule.span == spanning { out.append(block) }
     }
     return out
   }
 
-  static func farthestLeads(_ leads: [Int]) -> [Int] {
+  static func textBlocks(before leads: [Int?]) -> [Int] {
+    leads.reduce(into: [0]) { counts, lead in counts.append(counts[counts.count - 1] + (lead == nil ? 1 : 0)) }
+  }
+
+  static func farthestLeads(_ leads: [Int?]) -> [Int] {
     var farthest = Array(0...leads.count)
+    let textBlocks = textBlocks(before: leads)
     for (block, lead) in leads.enumerated() {
-      let first = lead >= block ? 0 : block - max(0, lead)
+      guard let lead else { continue }
+      let earliest = textBlocks[block] - min(max(0, lead), textBlocks[block])
+      let first = textBlocks.partitionPoint { $0 < earliest }
       farthest[first] = max(farthest[first], block)
     }
     for block in farthest.indices.dropFirst() { farthest[block] = max(farthest[block], farthest[block - 1]) }

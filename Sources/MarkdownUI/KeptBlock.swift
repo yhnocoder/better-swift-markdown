@@ -10,11 +10,10 @@ struct KeptBlock {
 }
 
 extension BlockCounters {
-  func numbersAlike(_ other: BlockCounters, for block: BlockCounters) -> Bool {
-    let hasTasks = block.tasks != tasks
-    let sources = block.images.filter { $0.value != images[$0.key, default: 0] }.keys
-    return (!hasTasks || tasks == other.tasks)
-      && sources.allSatisfy { images[$0, default: 0] == other.images[$0, default: 0] }
+  func numbersAlike(_ other: BlockCounters, for block: MDBlock) -> Bool {
+    let own = BlockCounter.counters(of: block)
+    return (own.tasks == 0 || tasks == other.tasks)
+      && own.images.keys.allSatisfy { images[$0, default: 0] == other.images[$0, default: 0] }
   }
 }
 

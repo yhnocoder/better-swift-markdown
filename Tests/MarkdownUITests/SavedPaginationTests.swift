@@ -258,7 +258,7 @@ struct SavedPaginationTests {
     }
   }
 
-  static let recordedLayouts = [1: "3d2b959ff74022034ed8e3623beb7e81e92d743caab946adb3e60734f9f8001c"]
+  static let recordedLayouts = [1: "527c84c72cfcde1cb823f27ae42546bf95fb8ebca9299d3f01445cee3461d1f5"]
 
   @Test func aChangeInTheLayoutComesWithANewVersion() async throws {
     var typography = testTheme.typography

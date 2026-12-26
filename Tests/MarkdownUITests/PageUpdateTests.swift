@@ -328,6 +328,15 @@ struct PageUpdateTests {
     try await Self.expectSame(paginator, asLaidOutAnewWith: template, "forty edits")
   }
 
+  @Test func blocksWrittenAlikeAreMatchedInOrder() {
+    let alike = Array(repeating: "Alike.", count: 2_000)
+    let old = Self.flow(["First."] + alike + ["Last."])
+    let new = old.updating(
+      to: Self.document(["Edited first."] + alike.dropLast() + ["Edited last."]), info: nil, rule: Self.rule)
+    #expect(new.ids.dropFirst().dropLast() == old.ids.dropFirst().dropLast(2))
+    #expect(!old.ids.contains(new.ids[0]) && !old.ids.contains(new.ids[2_000]))
+  }
+
   @Test func blocksAlreadyPreparedAreNotPreparedAgain() async throws {
     let resources = CountingResources()
     let template: @Sendable (Int) -> PageTemplate = { _ in PaginatorTests.template(PaginatorTests.region(150)) }
@@ -470,8 +479,9 @@ struct PageUpdateTests {
   }
 
   @Test func theFarthestFigureAPlaceMayTake() {
-    #expect(MarkdownFlow.farthestLeads([0, 0, 0, 2, 0]) == [0, 3, 3, 3, 4, 5])
-    #expect(MarkdownFlow.farthestLeads([0, 0, .max]) == [2, 2, 2, 3])
+    #expect(MarkdownFlow.farthestLeads([nil, nil, nil, 2, nil]) == [0, 3, 3, 3, 4, 5])
+    #expect(MarkdownFlow.farthestLeads([nil, nil, .max]) == [2, 2, 2, 3])
+    #expect(MarkdownFlow.farthestLeads([nil, 1, nil, 1]) == [1, 3, 3, 3, 4])
     #expect(MarkdownFlow.farthestLeads([]) == [0])
   }
 }

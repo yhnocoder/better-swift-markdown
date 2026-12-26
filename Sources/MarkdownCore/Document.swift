@@ -405,7 +405,7 @@ public struct MDImage: Sendable, Equatable {
 
 /// Table column widths and row heights, and which code blocks wrap, by position (@yhnocoder/markdown's MdLayout)
 public struct MDLayoutInfo: Sendable, Equatable, Codable {
-  public struct Table: Sendable, Equatable, Codable {
+  public struct Table: Sendable, Hashable, Codable {
     public var cols: [Double?]?
     public var rows: [Double?]?
     public init(cols: [Double?]? = nil, rows: [Double?]? = nil) {

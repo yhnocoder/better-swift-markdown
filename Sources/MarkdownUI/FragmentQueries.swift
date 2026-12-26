@@ -11,6 +11,7 @@ extension MarkdownFragment {
   public struct Formula: Sendable, Hashable {
     public let source: Range<Int>
     public let frame: CGRect
+    public let isRepeated: Bool
   }
 
   public struct BreakPlace: Sendable, Hashable {
@@ -61,11 +62,34 @@ extension MarkdownFragment {
       guard case .text(let text) = item, let atom = text.atom(at: space.toInner(point)),
         case .math = atom.box.content
       else { return }
-      found = Formula(source: atom.source, frame: space.toOuter(atom.frame))
+      found = Formula(source: atom.source, frame: space.toOuter(atom.frame), isRepeated: space.isRepeated)
     }
-    return found
-      ?? lines.first { $0.isFormula && $0.frame.contains(point) }
-      .map { Formula(source: $0.source, frame: $0.frame) }
+    return found ?? displayFormulas.first { $0.frame.contains(point) }
+  }
+
+  public var formulas: [Formula] {
+    var inline: [Formula] = []
+    items.forEach(in: LocalSpace()) { item, space in
+      guard case .text(let text) = item else { return }
+      for atom in text.lines.flatMap(text.atoms) {
+        guard case .math = atom.box.content else { continue }
+        inline.append(
+          Formula(source: atom.source, frame: space.toOuter(atom.frame), isRepeated: space.isRepeated))
+      }
+    }
+    return (inline + displayFormulas).sorted { $0.source.lowerBound < $1.source.lowerBound }
+  }
+
+  private var displayFormulas: [Formula] {
+    lines.filter(\.isFormula).map { Formula(source: $0.source, frame: $0.frame, isRepeated: $0.isRepeated) }
+  }
+
+  public var headings: [MarkdownHeading] { flow.headings.filter { shows($0.source.lowerBound) } }
+
+  public func shows(_ offset: Int) -> Bool {
+    guard let place = flow.place(of: offset) else { return false }
+    if flow.placement(of: place.block) != .inline { return blockFrames.contains { $0.block == place.block } }
+    return place.isAtOrAfter(start.text) && !place.isAtOrAfter(end.text)
   }
 
   public func breakPlaces() -> [BreakPlace] {
