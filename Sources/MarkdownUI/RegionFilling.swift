@@ -30,6 +30,11 @@ struct FillState {
 
   var lastTextBlock: Int? { stacks.last(where: \.isText)?.rows.last?.start.block }
 
+  mutating func giveUpHeading(in before: FillState) {
+    guard let heading = before.stacks.last(where: \.isText)?.rows.last else { return }
+    relaxed.append(RelaxedRule(rule: .headingWithBody, source: heading.source))
+  }
+
   mutating func addForced(_ item: OversizedItem) {
     guard let i = forced.firstIndex(where: { $0.source == item.source }) else { return forced.append(item) }
     let known = forced[i].neededSize
@@ -127,10 +132,8 @@ struct RegionFilling {
     guard let rows = made[0], let first = rows.rows.first else {
       return (.filled(FilledColumn(cursor: cursor)), nextHeight)
     }
-    let height = first.facts.paddingAtCut.above + first.facts.padding.above + first.facts.height
-    let item = OversizedItem(
-      source: first.source,
-      neededSize: CGSize(width: work.column.width, height: height + first.facts.paddingAtCut.below))
+    let height = CGFloat(first.facts.heightAlone)
+    let item = OversizedItem(source: first.source, neededSize: CGSize(width: work.column.width, height: height))
     guard isForced else { return (.oversized(item), nextHeight) }
     if let roomier = work.later.firstIndex(where: { $0.height > work.column.height }) {
       return (.leftTo(roomier), nextHeight)
@@ -138,7 +141,7 @@ struct RegionFilling {
     var forced = first
     forced.isForced = true
     return (
-      .filled(FilledColumn(rows: [forced], height: CGFloat(height), cursor: first.next, end: nil)), nextHeight
+      .filled(FilledColumn(rows: [forced], height: height, cursor: first.next, end: nil)), nextHeight
     )
   }
 
@@ -223,8 +226,10 @@ struct RegionFilling {
         isAtBottom
         ? start ?? gapToText : column.clearTop(from: start ?? 0, height: figure.size.height)
       let here = Figures.Placed(block: block, figure: figure, y: y, isForced: isForcedIn)
-      let needed = here.end + (isAtBottom ? out.above : out.below)
-      if isAtBottom, !column.isFree(from: column.height - here.end, to: column.height) { continue }
+      let needed =
+        isAtBottom
+        ? column.heightNeeded(below: out.above, forFoot: here.end)
+        : column.heightNeeded(below: here.end, forFoot: out.below)
       guard isForcedIn || needed <= column.height + ColumnFiller.tolerance else {
         out.nextHeight = min(out.nextHeight ?? .infinity, needed)
         continue
@@ -318,22 +323,27 @@ struct RegionFilling {
       if let next = figures.nextHeight { out.nextHeight = min(out.nextHeight ?? .infinity, next) }
       take(figures, in: whole, index: i, into: &out.state)
       if let last = figures.top.last { out.bottom = max(out.bottom, top + last.end) }
-      if !figures.bottom.isEmpty { out.bottom = max(out.bottom, top + figures.above + figures.below) }
-      if !figures.bottom.isEmpty { bottomFigures.append((figures, i)) }
+      if !figures.bottom.isEmpty {
+        out.bottom = max(out.bottom, top + figures.above + figures.below)
+        bottomFigures.append((figures, i))
+      }
       if isTextDone {
         out.end = .limit
         if hasPendingInColumns(out.state) { continue }
         break
       }
-      let reserved = figures.above + figures.below
       let column = space(
-        region.columns[i], top: top + figures.above, height: height - reserved, isLast: whole.isLastInRegion)
+        region.columns[i], top: top + figures.above,
+        height: whole.lowestTop(height: figures.below) - figures.above, isLast: whole.isLastInRegion)
       let elsewhere = Set(out.state.pending + out.state.placedAhead)
       let work = ColumnWork(
         column: column, later: later, limit: limit, elsewhere: elsewhere,
         sides: out.state.pending.filter { isWrapped($0) && span(of: $0) == .column })
       let (result, nextHeight) = fillColumn(work, from: out.state.cursor)
-      if let nextHeight { out.nextHeight = min(out.nextHeight ?? .infinity, nextHeight + reserved) }
+      if let nextHeight {
+        let needed = whole.heightNeeded(below: figures.above + nextHeight, forFoot: figures.below)
+        out.nextHeight = min(out.nextHeight ?? .infinity, needed)
+      }
       switch result {
       case .oversized(let item):
         out.end = .oversized(item)
@@ -360,16 +370,22 @@ struct RegionFilling {
     if out.end == .full, out.state.cursor.block >= limit, limit < flow.count || !hasPendingInColumns(out.state) {
       out.end = .limit
     }
-    let foot = out.end == .full ? top + height : out.bottom
+    let used = out.bottom - top
     for (figures, i) in bottomFigures {
-      let foot = spaces[i].obstacles.isEmpty ? foot : top + height
+      let y = footTop(
+        of: figures, in: spaces[i], below: used - figures.below, isAtFoot: out.end == .full && height.isFinite)
       for placed in figures.bottom {
         out.state.stacks.append(
-          stack(placed.figure, at: CGPoint(x: spaces[i].x, y: foot - figures.below + placed.y), column: i))
+          stack(placed.figure, at: CGPoint(x: spaces[i].x, y: top + y + placed.y), column: i))
       }
-      out.bottom = max(out.bottom, foot)
+      out.bottom = max(out.bottom, top + y + figures.below)
     }
     return out
+  }
+
+  private func footTop(of figures: Figures, in space: ColumnSpace, below top: CGFloat, isAtFoot: Bool) -> CGFloat {
+    let lowest = space.lowestTop(height: figures.below)
+    return isAtFoot ? lowest : min(lowest, space.clearTop(from: top, height: figures.below))
   }
 
   private func isWrapped(_ block: Int) -> Bool {
@@ -419,6 +435,7 @@ struct RegionFilling {
     var wideFigures: Figures?
     var isJustBelowFigures = false
     var beforeHeading: (state: FillState, used: CGFloat)?
+    let page = space(region.fullWidthColumn, top: 0, height: region.height, isLast: true)
     let wide = { space(region.fullWidthColumn, top: used, height: region.height - used, isLast: true) }
 
     while reason == nil {
@@ -442,30 +459,48 @@ struct RegionFilling {
       }
       let last = isJustBelowFigures || isTextDone ? nil : state.lastTextBlock
       let top = used + (last.map { flow.gap(after: $0, before: state.cursor.block) } ?? 0)
-      let bottom = region.height - (wideFigures?.below ?? 0)
+      let bottom = page.lowestTop(height: wideFigures?.below ?? 0)
       isJustBelowFigures = false
       if !isTextDone, isSpanning(state.cursor.block) {
         let before = (state, used)
         reason = addSpanning(to: &state, used: &used, top: top, bottom: bottom)
-        beforeHeading = reason == nil && isAtHeading ? beforeHeading ?? before : nil
+        if reason == nil {
+          beforeHeading = isAtHeading ? beforeHeading ?? before : nil
+        } else if let heading = beforeHeading, !hasBodyBelowHeading(state, addedTo: before.0) {
+          if heading.state.lastTextBlock != nil {
+            (state, used) = heading
+            reason = .regionFull
+          } else {
+            state.giveUpHeading(in: before.0)
+          }
+        }
         continue
       }
       let limit = (state.cursor.block..<flow.count).first { isSpanning($0) } ?? flow.count
-      var segment = fillColumns(from: state, top: top, height: bottom - top, limit: limit)
-      if isBalanced(segment.end, isOver: limit == flow.count) {
-        segment = balanced(segment, from: state, top: top, limit: limit)
+      let columns = { (limit: Int) -> Segment in
+        let segment = fillColumns(from: state, top: top, height: bottom - top, limit: limit)
+        return isBalanced(segment.end, isOver: limit == flow.count)
+          ? balanced(segment, from: state, top: top, limit: limit) : segment
       }
-      if let before = beforeHeading, !hasBodyBelowHeading(segment, state) {
+      var segment = columns(limit)
+      if let before = beforeHeading, segment.end != .limit, !hasBodyBelowHeading(segment.state, addedTo: state) {
         if before.state.lastTextBlock != nil {
           (state, used) = before
           reason = .regionFull
           break
         }
-        if let heading = state.stacks.last(where: \.isText)?.rows.last {
-          segment.state.relaxed.append(RelaxedRule(rule: .headingWithBody, source: heading.source))
-        }
+        segment.state.giveUpHeading(in: state)
       }
-      beforeHeading = nil
+      if segment.end == .limit, let heading = firstHeading(directlyAbove: limit, from: state.cursor) {
+        if heading > state.cursor.block {
+          let above = columns(heading)
+          beforeHeading = (above.state, max(used, above.bottom))
+        } else {
+          beforeHeading = beforeHeading ?? (state, used)
+        }
+      } else {
+        beforeHeading = nil
+      }
       if segment.state.stacks.count > state.stacks.count { used = max(used, segment.bottom) }
       state = segment.state
       switch segment.end {
@@ -479,8 +514,8 @@ struct RegionFilling {
 
     if case .oversized = reason, !state.stacks.isEmpty { reason = .regionFull }
     if let figures = wideFigures, !figures.bottom.isEmpty {
-      let isAtFoot = (reason == .regionFull && state.cursor != textEnd) || !region.exclusions.isEmpty
-      let foot = isAtFoot ? region.height - figures.below : used
+      let isAtFoot = reason == .regionFull && state.cursor != textEnd && region.height.isFinite
+      let foot = footTop(of: figures, in: page, below: used, isAtFoot: isAtFoot)
       let x = region.fullWidthColumn.x
       for placed in figures.bottom {
         state.stacks.append(stack(placed.figure, at: CGPoint(x: x, y: foot + placed.y), column: nil))
@@ -519,11 +554,21 @@ struct RegionFilling {
     return false
   }
 
-  private func hasBodyBelowHeading(_ segment: Segment, _ before: FillState) -> Bool {
-    if case .limit = segment.end { return true }
-    let added = segment.state.stacks.dropFirst(before.stacks.count).filter(\.isText)
-    guard let column = added.compactMap(\.column).min() else { return false }
-    let rows = added.filter { $0.column == column }.flatMap(\.rows)
+  private func firstHeading(directlyAbove limit: Int, from cursor: TextCursor) -> Int? {
+    guard limit < flow.count, cursor.block < limit else { return nil }
+    var first: Int?
+    for block in ((cursor.isAtBlockStart ? cursor.block : cursor.block + 1)..<limit).reversed()
+    where flow.placement(of: block) == .inline {
+      guard case .heading = flow.document.blocks[block].kind else { break }
+      first = block
+    }
+    return first
+  }
+
+  private func hasBodyBelowHeading(_ state: FillState, addedTo before: FillState) -> Bool {
+    let added = state.stacks.dropFirst(before.stacks.count).filter(\.isText)
+    guard let first = added.first else { return false }
+    let rows = added.filter { $0.column == first.column }.flatMap(\.rows)
     return rows.contains { $0.facts.role == .figure }
       || rows.filter(\.countsAsBodyLine).count >= flow.options.keep.linesAfterHeading
   }

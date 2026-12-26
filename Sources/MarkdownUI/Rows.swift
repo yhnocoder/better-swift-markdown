@@ -378,14 +378,14 @@ struct RowSetter {
     if case .tooLarge(let size) = fit, let minimum = fitting?.scales.table {
       fit = .tooLarge(CGSize(width: size.width, height: (smallestHeight(r, of: t, set) + 2 * line) * minimum))
     }
-    whole.fit = fit
+    whole.fit = fit.worse(whole.fit)
     guard whole.height > limit else { return [whole] }
     var rows: [Row] = []
     var start = start
     while true {
       let (slice, ends) = row(r, of: t, set, x: x, width: width, from: start, limit: limit)
       var row = slice
-      row.fit = fit.worse(.split)
+      row.fit = fit.worse(.split).worse(slice.fit)
       guard let ends else { return rows + [row] }
       guard ends != start, zip(ends, start.isEmpty ? ends.map { _ in 0 } : start).contains(where: { $0 > $1 }) else {
         whole.fit = .tooLarge(
@@ -421,6 +421,7 @@ struct RowSetter {
     var height: CGFloat = 0
     var texts: [TextBlock] = []
     var ends: [Int] = []
+    var fit = RowFit.natural
     for (c, (text, columnWidth)) in zip(t.cells[r], set.columnWidths).enumerated() {
       defer { cx += columnWidth + 2 * ph + line }
       let laid = text.laid(
@@ -438,6 +439,9 @@ struct RowSetter {
       ends.append(block.lines.last.map { NSMaxRange($0.range) } ?? first)
       height = max(height, block.frame.height + 2 * pv)
       if !block.lines.isEmpty { texts.append(block) }
+      for atom in block.lines.flatMap(\.painted.atoms) {
+        fit = fit.worse(atom.box.fit.inCell(padding: pv + line, ofTable: set.total, scale: set.scale))
+      }
     }
     let isWhole = zip(ends, t.cells[r]).allSatisfy { $0 >= $1.display.string.length }
     if isWhole, start.isEmpty, let h = t.sizesSetByHand?.rows?[safe: r] ?? nil { height = max(height, CGFloat(h)) }
@@ -448,7 +452,9 @@ struct RowSetter {
         isRepeated || !start.isEmpty
           ? .fill(background, radius: 0, Ink(.fill)) : .header(background, radius: t.radius - line, Ink(.fill)), at: 0)
     }
-    return (Row(height: height, content: items.map { .item($0) }), isWhole ? nil : ends)
+    var row = Row(height: height, content: items.map { .item($0) })
+    row.fit = fit
+    return (row, isWhole ? nil : ends)
   }
 }
 

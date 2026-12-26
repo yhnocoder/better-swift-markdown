@@ -19,11 +19,19 @@ struct ColumnSpace {
   }
 
   func holds(height needed: CGFloat) -> Bool {
-    clearTop(from: 0, height: needed) + needed <= height + ColumnFiller.tolerance
+    heightNeeded(below: 0, forFoot: needed) <= height + ColumnFiller.tolerance
   }
 
-  func isFree(from top: CGFloat, to bottom: CGFloat) -> Bool {
-    !obstacles.contains { $0.minY < bottom && $0.maxY > top }
+  func heightNeeded(below top: CGFloat, forFoot foot: CGFloat) -> CGFloat {
+    foot > 0 ? clearTop(from: top, height: foot) + foot : top
+  }
+
+  func lowestTop(height needed: CGFloat) -> CGFloat {
+    guard needed > 0 else { return height }
+    return obstacles.sorted { $0.maxY > $1.maxY }.reduce(height - needed) { top, obstacle in
+      obstacle.maxY > top + ColumnFiller.tolerance && obstacle.minY < top + needed - ColumnFiller.tolerance
+        ? obstacle.minY - needed : top
+    }
   }
 }
 
@@ -51,8 +59,7 @@ struct FlowRow {
 
   var neededSize: CGSize {
     if case .tooLarge(let size) = row.fit { return size }
-    let cut = facts.paddingAtCut
-    return CGSize(width: 0, height: cut.above + facts.padding.above + facts.height + cut.below)
+    return CGSize(width: 0, height: facts.heightAlone)
   }
 
   var countsAsBodyLine: Bool { facts.role == .bodyLine && (row.cellEnds == nil || start.position == nil) }
@@ -279,7 +286,8 @@ final class ColumnRows {
           width: .limited(column.width).inset(by: leaf.insets.left + leaf.insets.right))
         let height = (header.height + BlockLeaves.tableLine) * scale
         let line = BlockLeaves.tableLine * scale
-        if aboveWhereCut + height + row.height * scale + line <= column.height + ColumnFiller.tolerance {
+        let needed = aboveWhereCut + height + row.height * scale
+        if freeTop(from: top, height: needed) + needed + line <= column.height + ColumnFiller.tolerance {
           out.repeatedHeader = header
           aboveWhereCut += height
         }
@@ -290,7 +298,8 @@ final class ColumnRows {
     if made.isFirst {
       out.skip = row.spaceAbove
       if !facts.narrowsBesideFigures {
-        out.skip = freeTop(from: start, height: above + row.height * scale) - start
+        let whole = aboveWhereCut + above + row.height * scale
+        out.skip = freeTop(from: start - aboveWhereCut, height: whole) - (start - aboveWhereCut)
       }
       row.spaceAbove = 0
     } else if !facts.narrowsBesideFigures {

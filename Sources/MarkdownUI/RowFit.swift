@@ -23,6 +23,11 @@ enum RowFit: Hashable {
     }
   }
 
+  func inCell(padding: CGFloat, ofTable width: CGFloat, scale: CGFloat) -> RowFit {
+    guard case .tooLarge(let size) = self else { return self }
+    return .tooLarge(CGSize(width: width * scale, height: (size.height + 2 * padding) * scale))
+  }
+
   func worse(_ other: RowFit) -> RowFit { other.rank > rank ? other : self }
 }
 

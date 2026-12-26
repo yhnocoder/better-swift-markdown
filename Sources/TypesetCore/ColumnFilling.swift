@@ -33,6 +33,10 @@ public struct ColumnRow: Sendable, Equatable {
   public var paragraph: Int?
   public var isKeptWithNext: Bool
 
+  public var heightAlone: Double {
+    paddingAtCut.above + padding.above + height + padding.below + paddingAtCut.below
+  }
+
   public init(
     gapBefore: Double = 0, height: Double, padding: Edges = Edges(), paddingAtCut: Edges = Edges(),
     role: Role = .bodyLine, linesNeededAfter: Int = 0, paragraph: Int? = nil, isKeptWithNext: Bool = false
@@ -93,10 +97,15 @@ public struct ColumnFiller {
     return attempt
   }
 
+  public static func linesNeeded(after rows: [ColumnRow]) -> Int { rows.reduce(0) { linesNeeded($0, after: $1) } }
+
   public func legalBreaks(
-    rowAt: (_ index: Int, _ top: Double) -> ColumnRow?, linesLeftInParagraph: (_ row: Int) -> Int
+    linesNeeded: Int = 0, rowAt: (_ index: Int, _ top: Double) -> ColumnRow?,
+    linesLeftInParagraph: (_ row: Int) -> Int
   ) -> [Int] {
-    breaks(rowAt).breaks.map { filling($0, linesLeftInParagraph) }.filter(\.brokenRules.isEmpty).map(\.rowCount)
+    breaks(linesNeeded: linesNeeded, rowAt).breaks.map { filling($0, linesLeftInParagraph) }.filter(
+      \.brokenRules.isEmpty
+    ).map(\.rowCount)
   }
 
   private func filling(_ place: Break, _ linesLeftInParagraph: (_ row: Int) -> Int) -> ColumnFilling {
@@ -109,11 +118,13 @@ public struct ColumnFiller {
     return filling
   }
 
-  private func breaks(_ rowAt: (_ index: Int, _ top: Double) -> ColumnRow?) -> (breaks: [Break], nextHeight: Double?) {
+  private func breaks(
+    linesNeeded: Int = 0, _ rowAt: (_ index: Int, _ top: Double) -> ColumnRow?
+  ) -> (breaks: [Break], nextHeight: Double?) {
     var nextHeight: Double?
     var bottom = 0.0
     var index = 0
-    var linesStillNeeded = 0
+    var linesStillNeeded = linesNeeded
     var paragraphLines = 0
     var paragraph: Int?
     var breaks: [Break] = []
