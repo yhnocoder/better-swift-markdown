@@ -1,4 +1,5 @@
 import CoreGraphics
+import CoreText
 import Foundation
 import MarkdownCore
 import Testing
@@ -68,7 +69,8 @@ struct FlowFigureTests {
       switch item {
       case .text(let t):
         for l in t.lines where l.range.length > 0 {
-          let line = CGRect(x: l.origin.x, y: l.top, width: l.painted.width - t.hang, height: l.height)
+          let blank = CTLineGetTrailingWhitespaceWidth(l.painted.line)
+          let line = CGRect(x: l.origin.x, y: l.top, width: l.painted.width - blank - t.hang, height: l.height)
           let shown = t.display.string.attributedSubstring(from: l.range).string.trimmingCharacters(
             in: .whitespacesAndNewlines)
           if !shown.isEmpty, shown != "\u{FFFC}" { out.text.append(space.toOuter(line).insetBy(dx: 1, dy: 1)) }

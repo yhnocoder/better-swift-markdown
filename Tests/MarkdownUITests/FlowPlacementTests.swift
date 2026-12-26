@@ -156,6 +156,108 @@ struct FlowPlacementTests {
     #expect(given.relaxed.map(\.rule) == [.headingWithBody] && !given.isEmpty)
   }
 
+  @Test(arguments: [["small.png", "wide.png"], ["wide.png", "small.png"]])
+  func theSizeAskedForHoldsEveryImageOfATableRow(_ names: [String]) throws {
+    var options = FlowOptions()
+    options.minimumScales.image = 1
+    let images = names.map { $0 == "wide.png" ? "![](\($0)){width=30%}" : "![](\($0))" }.joined(separator: " | ")
+    let flow = FlowTests.flow("| a | b |\n|---|---|\n| \(images) |", options)
+    let natural = flow.fill(region(400, 600)).images.map(\.frame.size)
+    #expect(natural.count == 2 && natural[0] != natural[1])
+    let least = try #require(natural.map(\.height).min())
+    guard case .oversized(let item) = flow.fill(region(400, least + 5)).endReason else {
+      Issue.record("not oversized")
+      return
+    }
+    let enough = Pages(flow, atMost: 3) { _ in region(400, item.neededSize.height + 0.01) }
+    #expect(enough.isOver && enough.fragments.flatMap(\.images).map(\.frame.size) == natural)
+    #expect(enough.fragments.flatMap(\.forced).isEmpty)
+  }
+
+  @Test(arguments: [Span.column, .all]) func onlyAnEmptyRegionReportsWhatIsTooLarge(_ span: Span) {
+    var options = FlowOptions()
+    options.minimumScales.image = 1
+    let flow = FlowTests.flow("![](tall.png)\n\n![](small.png)", options) { block in
+      var rule = BlockRule()
+      if block.range.lowerBound > 0 { (rule.placement, rule.span) = (.bottom(maximumLead: 2), span) }
+      return rule
+    }
+    let short = region(300, 60)
+    let first = flow.fill(short)
+    #expect(first.images.count == 1 && first.endReason == .regionFull)
+    let second = flow.fill(short, from: first.end)
+    guard case .oversized = second.endReason else {
+      Issue.record("\(second.endReason)")
+      return
+    }
+    #expect(second.isEmpty && second.end == first.end)
+  }
+
+  private enum Spans: CaseIterable {
+    case everything, heading, body
+    func holds(_ block: MDBlock) -> Bool {
+      let isHeading = if case .heading = block.kind { true } else { false }
+      return self == .everything || (self == .heading) == isHeading
+    }
+  }
+
+  private func section(_ source: String, _ spans: Spans, _ keep: KeepRules = KeepRules()) -> MarkdownFlow {
+    FlowTests.flow(source, FlowOptions(keep: keep)) { block in
+      var rule = BlockRule()
+      if block.range.lowerBound > 0, spans.holds(block) { rule.span = .all }
+      return rule
+    }
+  }
+
+  @Test(arguments: Spans.allCases) private func linesBelowAHeadingAreCountedAcrossBlocks(_ spans: Spans) throws {
+    let flow = section("one\n\n## head\n\nb1\n\nb2\n\nb3", spans)
+    let tall = region(400, 600)
+    let bottoms = flow.fill(tall).lines.map(\.frame.maxY)
+    let afterOne = flow.fill(region(400, bottoms[2] + 2), following: tall)
+    #expect(afterOne.shownText == ["one"] && afterOne.relaxed.isEmpty)
+    #expect(afterOne.breakPlaces().map(\.y) == [afterOne.lines[0].frame.maxY])
+    let afterTwo = flow.fill(region(400, bottoms[3] + 2), following: tall)
+    #expect(afterTwo.shownText == ["one", "head", "b1", "b2"] && afterTwo.relaxed.isEmpty)
+    #expect(afterTwo.breakPlaces().map(\.y) == [0, 3].map { afterTwo.lines[$0].frame.maxY })
+    let start = try #require(flow.fill(tall, from: afterOne.end).lines.dropFirst().first).frame.maxY
+    let given = flow.fill(region(400, start + 2), from: afterOne.end, following: tall)
+    #expect(given.shownText == ["head", "b1"] && given.relaxed.map(\.rule) == [.headingWithBody])
+    #expect(given.breakPlaces().isEmpty)
+  }
+
+  @Test(arguments: Spans.allCases) private func aHeadingThatNeedsNoLinesStaysWhereItFits(_ spans: Spans) {
+    let flow = section("one\n\n## head\n\nbody", spans, KeepRules(linesAfterHeading: 0))
+    let tall = region(400, 600)
+    let bottoms = flow.fill(tall).lines.map(\.frame.maxY)
+    let page = flow.fill(region(400, bottoms[1] + 2), following: tall)
+    #expect(page.shownText == ["one", "head"] && page.relaxed.isEmpty)
+    #expect(page.breakPlaces().map(\.y) == page.lines.map(\.frame.maxY))
+  }
+
+  @Test func aShortSectionMayEndAtTheFoot() {
+    let flow = section("one\n\n## head\n\nb1\n\n## next\n\nb2\n\nb3", .everything)
+    let tall = region(400, 600)
+    let bottoms = flow.fill(tall).lines.map(\.frame.maxY)
+    let page = flow.fill(region(400, bottoms[2] + 2), following: tall)
+    #expect(page.shownText == ["one", "head", "b1"] && page.relaxed.isEmpty)
+    #expect(page.breakPlaces().last?.y == page.lines.last?.frame.maxY)
+    let withNext = flow.fill(region(400, bottoms[4] + 2), following: tall)
+    #expect(withNext.shownText == ["one", "head", "b1"] && withNext.relaxed.isEmpty)
+  }
+
+  @Test(arguments: [true, false]) func aBlockKeptWithNextMovesOnWithASpanningBlock(_ isSpanning: Bool) {
+    let flow = FlowTests.flow("one\n\nas follows\n\nwide") { block in
+      var rule = BlockRule()
+      if block.range.lowerBound == 5 { (rule.keepWithNext, rule.span) = (true, isSpanning ? .all : .column) }
+      if block.range.lowerBound > 5 { rule.span = .all }
+      return rule
+    }
+    let tall = region(400, 600)
+    let bottoms = flow.fill(tall).lines.map(\.frame.maxY)
+    let page = flow.fill(region(400, bottoms[1] + 2), following: tall)
+    #expect(page.shownText == ["one"] && page.relaxed.isEmpty)
+  }
+
   @Test func theEndOfARegionIsABreakPlaceOnlyIfTheRulesAreKept() throws {
     let flow = FlowTests.flow("## head\n\na<br>b<br>c<br>d<br>e")
     let whole = flow.fill(region(300, 600))
@@ -176,13 +278,18 @@ struct FlowPlacementTests {
     #expect(page.isFinished && page.breakPlaces().map(\.y) == [2, 4].map { page.lines[$0].frame.maxY })
   }
 
-  @Test(arguments: 1...12) func breakPlacesAgreeWithWhereTheLayoutBreaks(_ seed: Int) {
+  @Test(arguments: 1...12, [false, true])
+  func breakPlacesAgreeWithWhereTheLayoutBreaks(_ seed: Int, _ hasSpanningBlocks: Bool) {
     var random = SeededNumbers(seed)
     let source = (0..<14).map { i in
       i % 4 == 0
         ? "## h\(i)" : (0..<Int.random(in: 1...9, using: &random)).map { "l\(i)x\($0)" }.joined(separator: "<br>")
     }.joined(separator: "\n\n")
-    let flow = FlowTests.flow(source)
+    let flow = FlowTests.flow(source) { block in
+      var rule = BlockRule()
+      if hasSpanningBlocks, (block.range.lowerBound * 7 + seed) % 3 == 0 { rule.span = .all }
+      return rule
+    }
     let regions = (0..<200).map { _ in FlowTests.randomRegion(&random) }
     for page in Pages(flow, region: { regions[$0] }).fragments where page.forced.isEmpty {
       guard let last = page.lines.last(where: { !$0.isRepeated }) else { continue }

@@ -28,7 +28,12 @@ enum RowFit: Hashable {
     return .tooLarge(CGSize(width: width * scale, height: (size.height + 2 * padding) * scale))
   }
 
-  func worse(_ other: RowFit) -> RowFit { other.rank > rank ? other : self }
+  func worse(_ other: RowFit) -> RowFit {
+    if case (.tooLarge(let a), .tooLarge(let b)) = (self, other) {
+      return .tooLarge(CGSize(width: max(a.width, b.width), height: max(a.height, b.height)))
+    }
+    return other.rank > rank ? other : self
+  }
 }
 
 struct Fitting: Hashable {

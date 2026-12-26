@@ -71,6 +71,7 @@ extension MarkdownFragment {
   public func breakPlaces() -> [BreakPlace] {
     let keep = flow.options.keep
     let texts = stacks.filter(\.isText)
+    var run = KeptRun()
     return texts.enumerated().flatMap { i, stack in
       let isLast = stack.column == nil || stack.column == region.columns.count - 1
       let filler = ColumnFiller(
@@ -80,12 +81,13 @@ extension MarkdownFragment {
       let next = i + 1 < texts.count ? texts[i + 1].rows.first : rowAfterEnd
       let isBrokenByRule = next.map { $0.start.isAtBlockStart && flow.rules[$0.start.block].breakBefore != .none }
       let facts = rows.map(\.facts) + (isBrokenByRule == false ? [next?.facts].compactMap(\.self) : [])
-      let isBelowPrevious = i > 0 && (stack.column == nil || texts[i - 1].column == nil)
-      let above = isBelowPrevious ? texts[i - 1].rows.map(\.facts) : []
+      if i > 0, stack.column != nil, texts[i - 1].column != nil { run = KeptRun() }
+      let above = run
+      for row in rows { run.add(row.facts) }
       let isEndGivenUp = relaxed.contains { $0.source == rows.last?.source }
       let shown = stack.lines.filter { !$0.isRepeated }
       return filler.legalBreaks(
-        linesNeeded: ColumnFiller.linesNeeded(after: above), rowAt: { i, _ in facts[safe: i] },
+        after: above, rowAt: { i, _ in facts[safe: i] },
         linesLeftInParagraph: { $0 == rows.count - 1 ? .max : rows[$0].linesLeftInLeaf }
       ).filter { $0 < rows.count || ($0 == rows.count && !isEndGivenUp) }.map {
         BreakPlace(y: shown[$0 - 1].frame.maxY, column: stack.column, source: shown[$0 - 1].source.upperBound)

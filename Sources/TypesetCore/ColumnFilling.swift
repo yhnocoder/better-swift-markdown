@@ -59,6 +59,31 @@ public struct ColumnFilling: Sendable, Equatable {
   public private(set) var holdsEveryRow: Bool
 }
 
+public struct KeptRun: Sendable, Equatable {
+  public private(set) var firstRow: Int?
+  public private(set) var linesNeeded = 0
+  public private(set) var rowCount = 0
+  private var isAfterBody = false
+
+  public init() {}
+
+  public func isBroken(beforeHeading: Bool) -> Bool { linesNeeded > 0 && !(beforeHeading && isAfterBody) }
+
+  public mutating func add(_ row: ColumnRow) {
+    if !isBroken(beforeHeading: row.role == .heading) { (firstRow, linesNeeded) = (nil, 0) }
+    switch row.role {
+    case .bodyLine: linesNeeded = max(0, linesNeeded - 1)
+    case .figure: linesNeeded = 0
+    case .separator, .heading: break
+    }
+    if linesNeeded == 0 { firstRow = nil }
+    if row.linesNeededAfter > 0 { firstRow = firstRow ?? rowCount }
+    linesNeeded = max(linesNeeded, row.linesNeededAfter)
+    isAfterBody = row.role != .heading && row.linesNeededAfter == 0
+    rowCount += 1
+  }
+}
+
 public struct ColumnFiller {
   public static let tolerance = 1e-6
 
@@ -97,13 +122,11 @@ public struct ColumnFiller {
     return attempt
   }
 
-  public static func linesNeeded(after rows: [ColumnRow]) -> Int { rows.reduce(0) { linesNeeded($0, after: $1) } }
-
   public func legalBreaks(
-    linesNeeded: Int = 0, rowAt: (_ index: Int, _ top: Double) -> ColumnRow?,
+    after run: KeptRun = KeptRun(), rowAt: (_ index: Int, _ top: Double) -> ColumnRow?,
     linesLeftInParagraph: (_ row: Int) -> Int
   ) -> [Int] {
-    breaks(linesNeeded: linesNeeded, rowAt).breaks.map { filling($0, linesLeftInParagraph) }.filter(
+    breaks(after: run, rowAt).breaks.map { filling($0, linesLeftInParagraph) }.filter(
       \.brokenRules.isEmpty
     ).map(\.rowCount)
   }
@@ -119,12 +142,12 @@ public struct ColumnFiller {
   }
 
   private func breaks(
-    linesNeeded: Int = 0, _ rowAt: (_ index: Int, _ top: Double) -> ColumnRow?
+    after start: KeptRun = KeptRun(), _ rowAt: (_ index: Int, _ top: Double) -> ColumnRow?
   ) -> (breaks: [Break], nextHeight: Double?) {
     var nextHeight: Double?
     var bottom = 0.0
     var index = 0
-    var linesStillNeeded = linesNeeded
+    var run = start
     var paragraphLines = 0
     var paragraph: Int?
     var breaks: [Break] = []
@@ -141,14 +164,13 @@ public struct ColumnFiller {
 
       paragraphLines = row.paragraph != nil && row.paragraph == paragraph ? paragraphLines + 1 : 1
       paragraph = row.paragraph
-      linesStillNeeded = Self.linesNeeded(linesStillNeeded, after: row)
+      run.add(row)
 
       if used <= height + Self.tolerance {
         var broken: [KeepRule] = []
         if let next {
           if row.isKeptWithNext { broken.append(.keepTogether) }
-          let sectionEnds = next.role == .heading && row.role != .heading && row.linesNeededAfter == 0
-          if linesStillNeeded > 0, !sectionEnds { broken.append(.headingWithBody) }
+          if run.isBroken(beforeHeading: next.role == .heading) { broken.append(.headingWithBody) }
         }
         let cutsParagraph = row.paragraph != nil && row.paragraph == next?.paragraph
         let filling = ColumnFilling(rowCount: index + 1, height: used, brokenRules: broken, holdsEveryRow: isLast)
@@ -160,15 +182,6 @@ public struct ColumnFiller {
     return (breaks, nextHeight)
   }
 
-  private static func linesNeeded(_ before: Int, after row: ColumnRow) -> Int {
-    let left =
-      switch row.role {
-      case .bodyLine: max(0, before - 1)
-      case .figure: 0
-      case .separator, .heading: before
-      }
-    return max(left, row.linesNeededAfter)
-  }
 }
 
 public enum ColumnBalance {

@@ -28,11 +28,13 @@ struct FillState {
     placedAhead = start.placedAhead
   }
 
-  var lastTextBlock: Int? { stacks.last(where: \.isText)?.rows.last?.start.block }
+  var lastTextRow: FlowRow? { stacks.last(where: \.isText)?.rows.last }
+  var lastTextBlock: Int? { lastTextRow?.start.block }
 
-  mutating func giveUpHeading(in before: FillState) {
-    guard let heading = before.stacks.last(where: \.isText)?.rows.last else { return }
-    relaxed.append(RelaxedRule(rule: .headingWithBody, source: heading.source))
+  mutating func giveUpRun(after row: FlowRow?) {
+    guard let row else { return }
+    let rule = RelaxedRule(rule: .headingWithBody, source: row.source)
+    if !relaxed.contains(rule) { relaxed.append(rule) }
   }
 
   mutating func addForced(_ item: OversizedItem) {
@@ -434,7 +436,8 @@ struct RegionFilling {
     var reason: EndReason?
     var wideFigures: Figures?
     var isJustBelowFigures = false
-    var beforeHeading: (state: FillState, used: CGFloat)?
+    var run = KeptRun()
+    var beforeRun: (state: FillState, used: CGFloat) = (state, used)
     let page = space(region.fullWidthColumn, top: 0, height: region.height, isLast: true)
     let wide = { space(region.fullWidthColumn, top: used, height: region.height - used, isLast: true) }
 
@@ -464,14 +467,17 @@ struct RegionFilling {
       if !isTextDone, isSpanning(state.cursor.block) {
         let before = (state, used)
         reason = addSpanning(to: &state, used: &used, top: top, bottom: bottom)
+        let added = textStacks(state, addedTo: before.0)
         if reason == nil {
-          beforeHeading = isAtHeading ? beforeHeading ?? before : nil
-        } else if let heading = beforeHeading, !hasBodyBelowHeading(state, addedTo: before.0) {
-          if heading.state.lastTextBlock != nil {
-            (state, used) = heading
+          let known = run.rowCount
+          for row in added.flatMap(\.rows) { run.add(row.facts) }
+          if let first = run.firstRow, first >= known { beforeRun = before }
+        } else if run.linesNeeded > 0, isBroken(run, by: added, endingAt: state.cursor) {
+          if beforeRun.state.lastTextRow != nil {
+            (state, used) = beforeRun
             reason = .regionFull
           } else {
-            state.giveUpHeading(in: before.0)
+            state.giveUpRun(after: state.lastTextRow)
           }
         }
         continue
@@ -483,23 +489,23 @@ struct RegionFilling {
           ? balanced(segment, from: state, top: top, limit: limit) : segment
       }
       var segment = columns(limit)
-      if let before = beforeHeading, segment.end != .limit, !hasBodyBelowHeading(segment.state, addedTo: state) {
-        if before.state.lastTextBlock != nil {
-          (state, used) = before
+      let added = textStacks(segment.state, addedTo: state)
+      if segment.end == .limit {
+        let known = run.rowCount
+        let rows = added.flatMap(\.rows)
+        for row in rows { run.add(row.facts) }
+        if let first = run.firstRow, first >= known {
+          let block = rows[first - known].start.block
+          let above = block > state.cursor.block ? columns(block) : nil
+          beforeRun = above.map { ($0.state, max(used, $0.bottom)) } ?? (state, used)
+        }
+      } else if run.linesNeeded > 0, isBroken(run, by: added, endingAt: segment.state.cursor) {
+        if beforeRun.state.lastTextRow != nil {
+          (state, used) = beforeRun
           reason = .regionFull
           break
         }
-        segment.state.giveUpHeading(in: state)
-      }
-      if segment.end == .limit, let heading = firstHeading(directlyAbove: limit, from: state.cursor) {
-        if heading > state.cursor.block {
-          let above = columns(heading)
-          beforeHeading = (above.state, max(used, above.bottom))
-        } else {
-          beforeHeading = beforeHeading ?? (state, used)
-        }
-      } else {
-        beforeHeading = nil
+        segment.state.giveUpRun(after: added.first?.rows.last ?? state.lastTextRow)
       }
       if segment.state.stacks.count > state.stacks.count { used = max(used, segment.bottom) }
       state = segment.state
@@ -512,7 +518,8 @@ struct RegionFilling {
       }
     }
 
-    if case .oversized = reason, !state.stacks.isEmpty { reason = .regionFull }
+    let isEmpty = state.stacks.isEmpty && wideFigures?.bottom.isEmpty != false
+    if case .oversized = reason, !isEmpty { reason = .regionFull }
     if let figures = wideFigures, !figures.bottom.isEmpty {
       let isAtFoot = reason == .regionFull && state.cursor != textEnd && region.height.isFinite
       let foot = footTop(of: figures, in: page, below: used, isAtFoot: isAtFoot)
@@ -549,28 +556,33 @@ struct RegionFilling {
   }
 
   private func isSpanningHeading(_ cursor: TextCursor) -> Bool {
-    guard cursor.block < flow.count, isSpanning(cursor.block) else { return false }
-    if case .heading = flow.document.blocks[cursor.block].kind { return true }
-    return false
+    cursor.block < flow.count && isSpanning(cursor.block) && isHeading(cursor.block)
   }
 
-  private func firstHeading(directlyAbove limit: Int, from cursor: TextCursor) -> Int? {
-    guard limit < flow.count, cursor.block < limit else { return nil }
-    var first: Int?
-    for block in ((cursor.isAtBlockStart ? cursor.block : cursor.block + 1)..<limit).reversed()
-    where flow.placement(of: block) == .inline {
-      guard case .heading = flow.document.blocks[block].kind else { break }
-      first = block
+  private func isHeading(_ block: Int) -> Bool {
+    if case .heading = flow.document.blocks[block].kind { true } else { false }
+  }
+
+  private func textStacks(_ state: FillState, addedTo before: FillState) -> [PlacedStack] {
+    state.stacks.dropFirst(before.stacks.count).filter(\.isText)
+  }
+
+  private func isBroken(_ run: KeptRun, at cursor: TextCursor) -> Bool {
+    guard cursor.isAtBlockStart else { return run.isBroken(beforeHeading: false) }
+    guard let next = (cursor.block..<flow.count).first(where: { flow.placement(of: $0) == .inline }),
+      flow.rules[next].breakBefore == .none
+    else { return false }
+    return run.isBroken(beforeHeading: isHeading(next))
+  }
+
+  private func isBroken(_ run: KeptRun, by added: [PlacedStack], endingAt end: TextCursor) -> Bool {
+    let isInFirstColumn = { (stack: PlacedStack) in stack.column == added.first?.column }
+    var after = run
+    for row in added.filter(isInFirstColumn).flatMap(\.rows) {
+      after.add(row.facts)
+      if after.firstRow != run.firstRow { return false }
     }
-    return first
-  }
-
-  private func hasBodyBelowHeading(_ state: FillState, addedTo before: FillState) -> Bool {
-    let added = state.stacks.dropFirst(before.stacks.count).filter(\.isText)
-    guard let first = added.first else { return false }
-    let rows = added.filter { $0.column == first.column }.flatMap(\.rows)
-    return rows.contains { $0.facts.role == .figure }
-      || rows.filter(\.countsAsBodyLine).count >= flow.options.keep.linesAfterHeading
+    return isBroken(after, at: added.first { !isInFirstColumn($0) }?.rows.first?.start ?? end)
   }
 
   private func addSpanning(
