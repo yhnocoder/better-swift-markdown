@@ -298,6 +298,36 @@ struct PageUpdateTests {
     try await Self.expectSame(paginator, asLaidOutAnewWith: template, "five edits")
   }
 
+  @Test func blankPagesKeptFromBeforeStillEndInAnError() async throws {
+    let template: @Sendable (Int) -> PageTemplate = { page in
+      page == 0 ? PaginatorTests.template(PaginatorTests.region(150)) : PaginatorTests.template()
+    }
+    var paginator = MarkdownPaginator(Self.flow(Self.numbered), template: template)
+    for edit in 0..<3 {
+      await #expect(throws: MarkdownPaginationError.noProgress(page: 101)) { try await paginator.layoutAll() }
+      #expect(paginator.pagesLaidOut == 101)
+      paginator = paginator.updating(
+        to: paginator.flow.updating(
+          to: Self.document(Self.numbered + ["Edit \(edit)"]), info: nil, rule: Self.rule))
+    }
+  }
+
+  @Test(arguments: [false, true]) func pagesKnownDoNotGrowWithEveryEdit(_ movesLines: Bool) async throws {
+    let template: @Sendable (Int) -> PageTemplate = { _ in PaginatorTests.template(PaginatorTests.region(150)) }
+    var paginator = MarkdownPaginator(Self.flow(Self.numbered), template: template)
+    try await paginator.layoutAll()
+    let pages = paginator.pagesLaidOut
+    var blocks = Self.numbered
+    for edit in 0..<40 {
+      blocks[1] = "Edited \(edit)" + (movesLines ? String(repeating: " more words", count: edit % 13) : "")
+      paginator = paginator.updating(
+        to: paginator.flow.updating(to: Self.document(blocks), info: nil, rule: Self.rule))
+      #expect(paginator.known.withLock { $0.values.reduce(0) { $0 + $1.count } } <= pages + 5, "edit \(edit)")
+      _ = try await paginator.page(at: edit % 12)
+    }
+    try await Self.expectSame(paginator, asLaidOutAnewWith: template, "forty edits")
+  }
+
   @Test func blocksAlreadyPreparedAreNotPreparedAgain() async throws {
     let resources = CountingResources()
     let template: @Sendable (Int) -> PageTemplate = { _ in PaginatorTests.template(PaginatorTests.region(150)) }

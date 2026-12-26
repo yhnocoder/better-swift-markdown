@@ -182,6 +182,20 @@ struct PaginatorTests {
     #expect(try await paginator.page(containing: sample.source.utf16.count + 9) != nil)
   }
 
+  @Test func aPlaceClickedIsOnThePageItWasClickedOn() async throws {
+    let paginator = MarkdownPaginator(FlowTests.flow(Self.paragraphs(40))) { _ in Self.template(Self.region(100)) }
+    var ends = 0
+    for page in try await paginator.allPages() {
+      for line in page.parts[0].fragment.lines {
+        let place = CGPoint(x: 425, y: page.parts[0].origin.y + line.frame.midY)
+        guard case .text(let offset) = page.hit(place) else { continue }
+        if paginator.flow.document.blocks.contains(where: { $0.range.upperBound == offset }) { ends += 1 }
+        #expect(try await paginator.page(containing: offset) == page.index, "\(offset)")
+      }
+    }
+    #expect(ends > 30)
+  }
+
   @Test func aFormulaShownAsItsSourceIsWhereItIsWritten() async throws {
     let flow = FlowTests.flow(Self.paragraphs(12) + "\n\n$$\n\\frac{\n$$\n\nAfter.")
     let paginator = MarkdownPaginator(flow) { _ in Self.template(Self.region(100)) }

@@ -30,6 +30,13 @@ extension MarkdownFlow {
     return place
   }
 
+  func shownOffset(near offset: Int) -> Int? {
+    guard let place = place(of: offset) else { return nil }
+    let leaves = block(place.block).leaves
+    guard let text = leaves.leaves[place.leaf].texts(in: leaves)[safe: place.cell], text.holdsCaret else { return nil }
+    return text.display.toSource[safe: place.character]
+  }
+
   private static func nearest(_ offset: Int, in spans: [ClosedRange<Int>]) -> Int {
     if let holding = spans.firstIndex(where: { $0.contains(offset) }) { return holding }
     let after = spans.indices.filter { spans[$0].lowerBound > offset }

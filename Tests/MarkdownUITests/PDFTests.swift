@@ -103,6 +103,21 @@ struct PDFTests {
     }
   }
 
+  @Test func aJumpIntoATableLeadsToItsRowAndCell() async throws {
+    let rows = (0..<12).map { "| left\($0) | **right\($0)** |" }.joined(separator: "\n")
+    let source = "[[Go]]\n\n| a | b |\n|---|---|\n\(rows)"
+    let paginator = MarkdownPaginator(FlowTests.flow(source)) { _ in PaginatorTests.template(PaginatorTests.region(200))
+    }
+    for (text, marker) in [("left2", 0), ("right2", 0), ("right2", 2), ("left11", 0)] {
+      let start = (source as NSString).range(of: text).location
+      let marks = try await paginator.pdfMarks { _ in .source(start - marker) }
+      let index = try #require(marks.firstIndex { !$0.places.isEmpty })
+      let page = try #require(try await paginator.page(at: index))
+      let shown = page.selectionRects(start..<(start + 1)).first { !$0.isRepeated }
+      #expect(marks[index].places.values.first == shown?.rect.origin, "\(text) \(marker)")
+    }
+  }
+
   @Test func theLinkClosureDecidesEveryLink() async throws {
     let targets = Mutex([MarkdownLink.Target]())
     let marks = try await Self.paginator().pdfMarks { link in

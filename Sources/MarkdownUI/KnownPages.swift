@@ -42,6 +42,13 @@ struct BlockMoves {
   }
 }
 
+extension TextCursor {
+  func isBefore(_ other: TextCursor) -> Bool {
+    let progress = { (cursor: TextCursor) in cursor.position?.characters.reduce(0, +) ?? 0 }
+    return (block, leaf, progress(self)) < (other.block, other.leaf, progress(other))
+  }
+}
+
 extension MarkdownPosition {
   func moved(by moves: BlockMoves) -> MarkdownPosition? {
     guard let block = moves[text.block], let pending = moves.all(pending), let placedAhead = moves.all(placedAhead)

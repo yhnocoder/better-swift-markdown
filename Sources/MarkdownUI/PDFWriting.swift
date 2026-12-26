@@ -58,6 +58,11 @@ extension MarkdownPaginator {
 
 extension MarkdownPage {
   func place(of offset: Int) -> CGPoint {
+    if let shown = parts.first?.fragment.flow.shownOffset(near: offset),
+      let text = selectionRects(shown..<(shown + 1)).first(where: { !$0.isRepeated })
+    {
+      return text.rect.origin
+    }
     let lines = parts.flatMap { part in
       part.fragment.lines.filter { !$0.isRepeated }.map { (source: $0.source, frame: part.toPage($0.frame)) }
     }

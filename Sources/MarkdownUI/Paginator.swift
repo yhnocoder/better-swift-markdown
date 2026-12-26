@@ -30,7 +30,7 @@ public final class MarkdownPaginator: Sendable {
   let queue = LayoutQueue()
   private let state = Mutex(Pagination())
   private let recent = RecentPages()
-  private let known: Mutex<[MarkdownPosition: [KnownPage]]>
+  let known: Mutex<[MarkdownPosition: [KnownPage]]>
 
   public convenience init(_ flow: MarkdownFlow, template: @escaping @Sendable (Int) -> PageTemplate) {
     self.init(flow, known: [:], template: template)
@@ -154,15 +154,19 @@ public final class MarkdownPaginator: Sendable {
       ($0.records.count, $0.boundaries[$0.records.count], $0.idlePages, $0.isFinished)
     }
     if isFinished { return false }
-    if let page = try knownPage(index, from: start, cancellation) { return add(page) }
+    let isStuck = { (page: KnownPage) in
+      !page.isFinished && page.end == start && idlePages >= Self.mostIdlePages
+    }
+    if let page = try knownPage(index, from: start, cancellation) {
+      if isStuck(page) { throw MarkdownPaginationError.noProgress(page: index) }
+      return add(page)
+    }
     guard flow.holds(start) else {
       goBack(to: index - 1)
       return true
     }
     let filled = try fill(index, from: start, cancellation)
-    if !filled.known.isFinished, filled.known.end == start, idlePages >= Self.mostIdlePages {
-      throw MarkdownPaginationError.noProgress(page: index)
-    }
+    if isStuck(filled.known) { throw MarkdownPaginationError.noProgress(page: index) }
     recent.keep(filled.page)
     return add(filled.known)
   }
@@ -202,9 +206,16 @@ public final class MarkdownPaginator: Sendable {
         isFinished: laidOut.isFinished && i == laidOut.records.count - 1)
     }
     let moves = BlockMoves(from: self.flow, to: flow)
-    let waiting = laidOut.isFinished ? [] : self.known.withLock { $0.values.flatMap(\.self) }
-    let known = (pages + waiting).compactMap { $0.moved(by: moves) }
+    let known = (pages + pagesAhead(of: laidOut)).compactMap { $0.moved(by: moves) }
     return MarkdownPaginator(flow, known: Dictionary(grouping: known, by: \.start), template: template)
+  }
+
+  private func pagesAhead(of laidOut: Pagination) -> [KnownPage] {
+    guard !laidOut.isFinished, let end = laidOut.boundaries.last else { return [] }
+    return known.withLock { $0.values.flatMap(\.self) }.filter { page in
+      let isLaidOut = page.index < laidOut.records.count && laidOut.boundaries[page.index] == page.start
+      return !isLaidOut && !page.start.text.isBefore(end.text)
+    }
   }
 
   private func fill(
