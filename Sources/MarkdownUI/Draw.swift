@@ -79,6 +79,16 @@ struct LayoutPainter {
         ctx.clip(to: r)
         draw(inner, ctx, clip.intersection(r), image)
         ctx.restoreGState()
+      case .cut(let r, let corners, let c, let border):
+        ctx.addPath(CGPath.rounded(r, corners))
+        if let border {
+          ctx.setStrokeColor(inks.cg(c))
+          ctx.setLineWidth(border)
+          ctx.strokePath()
+        } else {
+          ctx.setFillColor(inks.cg(c))
+          ctx.fillPath()
+        }
       case .group(let space, let inner):
         ctx.saveGState()
         ctx.translateBy(x: space.origin.x, y: space.origin.y)
@@ -372,4 +382,22 @@ extension LayoutPainter {
     ctx.restoreGState()
   }
   static let brushPath = "M1 5.2C18 3.6 34 4.6 52 4.1S88 3.2 119 4.4L118.6 5.6C96 6.2 72 5.4 54 6.1S20 6.8 1.4 6.4Z"
+}
+
+extension CGPath {
+  static func rounded(_ r: CGRect, _ corners: Corners) -> CGPath {
+    let path = CGMutablePath()
+    path.move(to: CGPoint(x: r.midX, y: r.minY))
+    let turns: [(CGPoint, CGPoint, CGFloat)] = [
+      (CGPoint(x: r.maxX, y: r.minY), CGPoint(x: r.maxX, y: r.midY), corners.top),
+      (CGPoint(x: r.maxX, y: r.maxY), CGPoint(x: r.midX, y: r.maxY), corners.bottom),
+      (CGPoint(x: r.minX, y: r.maxY), CGPoint(x: r.minX, y: r.midY), corners.bottom),
+      (CGPoint(x: r.minX, y: r.minY), CGPoint(x: r.midX, y: r.minY), corners.top),
+    ]
+    for (corner, next, radius) in turns {
+      path.addArc(tangent1End: corner, tangent2End: next, radius: min(radius, r.width / 2, r.height / 2))
+    }
+    path.closeSubpath()
+    return path
+  }
 }

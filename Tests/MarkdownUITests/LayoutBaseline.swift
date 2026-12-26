@@ -450,6 +450,10 @@ struct BaselineDump {
       case .clip(let r, let inner):
         add("\(indent)clip \(Self.r(r))")
         items(inner, runs: runs, indent: indent + "  ")
+      case .cut(let r, let corners, let c, let border):
+        add(
+          "\(indent)cut \(Self.r(r)) \(Self.n(corners.top)) \(Self.n(corners.bottom)) \(color(c)) \(Self.n(border ?? 0))"
+        )
       case .group(let space, let inner):
         add("\(indent)group \(Self.p(space.origin)) \(Self.n(space.scale)) \(space.isRepeated)")
         items(inner, runs: runs, indent: indent + "  ")

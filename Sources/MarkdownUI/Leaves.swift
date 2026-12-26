@@ -13,6 +13,7 @@ struct Leaf {
   var content: Content
   var insets: (left: CGFloat, right: CGFloat)
   var gapBefore: CGFloat = 0
+  var source = 0..<0
 }
 
 struct Cover {
@@ -38,11 +39,22 @@ struct BlockLeaves {
   private(set) var covers: [Cover] = []
   private(set) var tables: [PreparedTable] = []
 
-  init(_ content: PreparedBlock.Content) { add(content, (0, 0)) }
+  init(_ block: PreparedBlock) { add(block, (0, 0)) }
+
+  private var source = 0..<0
 
   private typealias Insets = (left: CGFloat, right: CGFloat)
 
-  private mutating func add(_ content: PreparedBlock.Content, _ insets: Insets, gapBefore: CGFloat = 0) {
+  private mutating func add(_ block: PreparedBlock, _ insets: Insets, gapBefore: CGFloat = 0) {
+    let first = leaves.count
+    let outerSource = source
+    source = block.source
+    defer { source = outerSource }
+    add(block.content, insets)
+    leaves[first].gapBefore += gapBefore
+  }
+
+  private mutating func add(_ content: PreparedBlock.Content, _ insets: Insets) {
     let first = leaves.count
     switch content {
     case .text(let text):
@@ -77,11 +89,10 @@ struct BlockLeaves {
       break
     }
     addEmptyLeafIfNone(since: first, insets)
-    leaves[first].gapBefore += gapBefore
   }
 
   private mutating func append(_ leaf: Leaf.Content, _ insets: Insets, gapBefore: CGFloat = 0) {
-    leaves.append(Leaf(content: leaf, insets: insets, gapBefore: gapBefore))
+    leaves.append(Leaf(content: leaf, insets: insets, gapBefore: gapBefore, source: source))
   }
 
   private mutating func addEmptyLeafIfNone(since first: Int, _ insets: Insets) {
@@ -89,7 +100,7 @@ struct BlockLeaves {
   }
 
   private mutating func add(_ stack: PreparedStack, _ insets: Insets) {
-    for (gapBefore, block) in stack.blocks { add(block.content, insets, gapBefore: gapBefore) }
+    for (gapBefore, block) in stack.blocks { add(block, insets, gapBefore: gapBefore) }
   }
 
   private mutating func cover(

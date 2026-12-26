@@ -2,6 +2,7 @@ import CoreGraphics
 import CoreText
 import Foundation
 import MarkdownCore
+import TypesetCore
 
 /// One piece of Markdown laid out at 100 %: immutable, made on any thread, drawn on any thread at any scale. Line breaks
 /// never depend on the scale it is drawn at.
@@ -127,6 +128,7 @@ enum Item {
   /// items drawn clipped to a rect (a code block or table wider than the body)
   case clip(CGRect, [Item])
   indirect case group(LocalSpace, [Item])
+  case cut(CGRect, Corners, Ink, border: CGFloat?)
   case image(MarkdownImageSlot)
   /// an image's caption, or a broken image's box, in the figure's frame
   case figure(FigureBox, CGRect)
@@ -144,7 +146,9 @@ enum Item {
     switch self {
     case .text(let t):
       CGRect(origin: t.frame.origin, size: CGSize(width: t.frame.width + t.hang, height: t.frame.height))
-    case .fill(let r, _, _), .stroke(let r, _, _, _), .checkbox(let r, _, _), .header(let r, _, _), .clip(let r, _): r
+    case .fill(let r, _, _), .stroke(let r, _, _, _), .checkbox(let r, _, _), .header(let r, _, _), .clip(let r, _),
+      .cut(let r, _, _, _):
+      r
     case .line(let a, let b, _, let w):
       CGRect(x: min(a.x, b.x), y: min(a.y, b.y), width: abs(a.x - b.x), height: abs(a.y - b.y)).insetBy(dx: -w, dy: -w)
     case .group(let space, let inner): space.toOuter(inner.reduce(CGRect.null) { $0.union($1.bounds) })
@@ -175,6 +179,8 @@ final class TextBlock {
     let top: CGFloat
     let height: CGFloat
     let range: NSRange
+    var ending: LineEnding?
+    var shift: CGFloat = 0
   }
   let display: DisplayText
   let lines: [Line]

@@ -22,6 +22,7 @@ struct SetLine {
   let width: CGFloat
   let hang: CGFloat
   let alignment: ParagraphStyle.Alignment
+  var room: TextRoom?
 }
 
 struct LineSetter {
@@ -31,13 +32,17 @@ struct LineSetter {
   let limit: CGFloat?
   let breaks: LineBreaks
   var start = LineStart()
+  var strut = LineSize()
+  var rooms: TextRooms?
+
+  private var breaksAtSegments: Bool { setting.breaksAtSegments || rooms != nil }
 
   private func indent(ofLine line: Int) -> CGFloat {
     setting.indent(ofLine: start.character == 0 ? line : line + 1)
   }
 
   func lines() -> [SetLine] {
-    if case .fitting = breaks, limit.map({ $0 > 1 }) ?? true, setting.breaksAtSegments || setting.justifies {
+    if case .fitting = breaks, limit.map({ $0 > 1 }) ?? true, breaksAtSegments || setting.justifies {
       return spacedLines()
     }
     return naturalLines()
@@ -112,8 +117,10 @@ struct LineSetter {
   private func spacedLines() -> [SetLine] {
     let text = SpacedText(string, tightensPunctuation: setting.tightensPunctuation)
     let places = LineBreakPlaces(text, setting: setting, fontSize: fontSize)
-    let width = { (line: Int) in (limit ?? .infinity) - indent(ofLine: line) }
-    let broken = setting.breaksAtSegments ? segmentLines(places, width) : naturallyBrokenLines(text, places)
+    let fullWidth = { (line: Int) in (limit ?? .infinity) - indent(ofLine: line) }
+    let broken = breaksAtSegments ? segmentLines(places, fullWidth) : naturallyBrokenLines(text, places)
+    let rooms = self.rooms.map { self.rooms(of: broken, $0, places) }
+    let width = { (line: Int) in rooms.map { $0[line].width - indent(ofLine: line) } ?? fullWidth(line) }
     let hangs = broken.map { $0.isHyphenated ? 0 : places.hang(ofLineEndingWith: $0.visible) }
     let hyphens = broken.map { $0.isHyphenated ? Hyphenation.hyphen(after: $0.characters.upperBound, in: text) : nil }
     var spacing = broken.map {
@@ -158,7 +165,7 @@ struct LineSetter {
       }
       return SetLine(
         painted: painted, range: text.range(of: characters), ending: broken[i].ending, indent: indent(ofLine: i),
-        width: visibleWidth - hangs[i], hang: hangs[i], alignment: alignments[i])
+        width: visibleWidth - hangs[i], hang: hangs[i], alignment: alignments[i], room: rooms?[i])
     }
   }
 
@@ -174,6 +181,30 @@ struct LineSetter {
     }
   }
 
+  private func rooms(of lines: [BrokenLine], _ rooms: TextRooms, _ places: LineBreakPlaces) -> [TextRoom] {
+    var bottom: CGFloat = 0
+    return lines.enumerated().map { i, line in
+      let size = places.size(of: line.characters, strut: strut)
+      let room = rooms.room(
+        from: bottom, height: CGFloat(size.height), atLeast: CGFloat(size.narrowest) + indent(ofLine: i))
+      bottom = room.top + CGFloat(size.height)
+      return room
+    }
+  }
+
+  private func height(of line: BrokenLine, _ places: LineBreakPlaces) -> CGFloat {
+    CGFloat(places.size(of: line.characters, strut: strut).height)
+  }
+
+  private func lineRooms(_ rooms: TextRooms, firstLine: Int, top: CGFloat) -> LineRooms {
+    LineRooms(clearBelow: Double(rooms.clearBelow - top)) { line, y, size in
+      let indent = indent(ofLine: firstLine + line)
+      let room = rooms.room(
+        from: top + CGFloat(y), height: CGFloat(size.height), atLeast: CGFloat(size.narrowest) + indent)
+      return LineRoom(top: Double(room.top - top), width: Double(room.width - indent))
+    }
+  }
+
   private func segmentLines(_ places: LineBreakPlaces, _ width: @escaping (Int) -> CGFloat) -> [BrokenLine] {
     var out: [BrokenLine] = []
     let first = places.text.character(at: start.character)
@@ -181,10 +212,16 @@ struct LineSetter {
     for section in places.sections(from: first) {
       var start = section.characters.lowerBound
       let previous = out.isEmpty && startsInsideSection ? self.start.previousLine : nil
+      let bottom = out.last.flatMap { last in
+        rooms.map { rooms(of: out, $0, places)[out.count - 1].top + height(of: last, places) }
+      }
       let lines =
         limit == nil
         ? [(section.characters.upperBound, LineEnding(fitness: .normal))]
-        : places.lines(in: section, firstLine: out.count, after: previous, width: width)
+        : places.lines(
+          in: section, firstLine: out.count, after: previous, strut: strut,
+          rooms: rooms.map { lineRooms($0, firstLine: out.count, top: bottom ?? 0) },
+          narrowestRoom: rooms?.narrowestLine ?? .infinity, width: width)
       for (end, ending) in lines {
         let characters = start..<end
         out.append(

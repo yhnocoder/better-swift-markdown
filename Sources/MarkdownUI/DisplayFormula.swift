@@ -22,6 +22,8 @@ struct DisplayFormula {
     tag.map { width - $0.width - MathTag.gapBeforeTag } ?? width
   }
 
+  var widthWithTag: Double { picture.width + (tag.map { $0.width + MathTag.gapBeforeTag } ?? 0) }
+
   var pictureWithTagAttached: MathPicture { tag.map { MathTag.attach($0, to: picture) } ?? picture }
 }
 

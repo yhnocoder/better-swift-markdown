@@ -51,7 +51,7 @@ public struct ColumnRow: Sendable, Equatable {
 public struct ColumnFilling: Sendable, Equatable {
   public private(set) var rowCount: Int
   public private(set) var height: Double
-  public private(set) var brokenRules: [KeepRule]
+  public fileprivate(set) var brokenRules: [KeepRule]
   public private(set) var holdsEveryRow: Bool
 }
 
@@ -83,6 +83,7 @@ public struct ColumnFiller {
     var linesStillNeeded = 0
     var paragraphLines = 0
     var paragraph: Int?
+    var breaks: [(filling: ColumnFilling, linesOfCutParagraph: Int?)] = []
     var next = rowAt(0, 0)
     while let row = next {
       let isFirst = index == 0
@@ -104,20 +105,24 @@ public struct ColumnFiller {
           if row.isKeptWithNext { broken.append(.keepTogether) }
           let sectionEnds = next.role == .heading && row.role != .heading && row.linesNeededAfter == 0
           if linesStillNeeded > 0, !sectionEnds { broken.append(.headingWithBody) }
-          if row.paragraph != nil, row.paragraph == next.paragraph,
-            paragraphLines < linesBeforeBreak || linesLeftInParagraph(index) < linesAfterBreak
-          {
-            broken.append(.paragraphLines)
-          }
         }
-        let isAllowed = broken.allSatisfy { rule in allowed.map { rule <= $0 } ?? false }
-        if isAllowed {
-          attempt.filling = ColumnFilling(
-            rowCount: index + 1, height: used, brokenRules: broken, holdsEveryRow: isLast)
-        }
+        let cutsParagraph = row.paragraph != nil && row.paragraph == next?.paragraph
+        let filling = ColumnFilling(rowCount: index + 1, height: used, brokenRules: broken, holdsEveryRow: isLast)
+        breaks.append((filling, cutsParagraph ? paragraphLines : nil))
       }
       bottom = inside
       index += 1
+    }
+    for (filling, linesOfCutParagraph) in breaks.reversed() {
+      var filling = filling
+      if let lines = linesOfCutParagraph,
+        lines < linesBeforeBreak || linesLeftInParagraph(filling.rowCount - 1) < linesAfterBreak
+      {
+        filling.brokenRules.append(.paragraphLines)
+      }
+      guard filling.brokenRules.allSatisfy({ rule in allowed.map { rule <= $0 } ?? false }) else { continue }
+      attempt.filling = filling
+      break
     }
     return attempt
   }

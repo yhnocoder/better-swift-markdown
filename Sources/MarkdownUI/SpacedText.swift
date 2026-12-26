@@ -116,6 +116,8 @@ struct SpacedText {
     return true
   }
 
+  func atom(at i: Int) -> AtomBox? { atom(characters[i]) }
+
   private func atom(_ c: Character) -> AtomBox? {
     original.attribute(Attr.atom, at: c.range.location, effectiveRange: nil) as? AtomBox
   }

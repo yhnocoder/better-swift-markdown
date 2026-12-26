@@ -84,6 +84,18 @@ final class AtomBox: @unchecked Sendable {
     self.fit = fit
   }
 
+  var isShrinkable: Bool {
+    switch content {
+    case .math, .annot, .ref: true
+    case .image(_, _, let figure, _, _, _): figure.broken != nil
+    case .spacer: false
+    }
+  }
+
+  func scaled(_ item: Item, _ unscaled: Item, at origin: CGPoint) -> Item {
+    scale == 1 ? unscaled : .group(LocalSpace(origin: origin, scale: scale), [item])
+  }
+
   func scaled(by s: CGFloat, fit: RowFit) -> AtomBox {
     let isSizedByItsFont = if case .math = content { true } else { false }
     let content: Content =
