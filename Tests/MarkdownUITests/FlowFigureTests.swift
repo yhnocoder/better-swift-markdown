@@ -83,7 +83,7 @@ struct FlowFigureTests {
     return out
   }
 
-  @Test(arguments: 1...24) func everythingIsPlacedOnceAndNothingOverlaps(_ seed: Int) {
+  @Test(.serialized, arguments: 1...24) func everythingIsPlacedOnceAndNothingOverlaps(_ seed: Int) {
     let whole = FlowTests.flow(Self.source).fill(MarkdownRegion(width: 400, height: .infinity))
     var random = SeededNumbers(seed)
     let regions = (0..<401).map { _ in Self.region(&random, excluding: seed % 3 == 0) }

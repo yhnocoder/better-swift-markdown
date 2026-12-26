@@ -16,7 +16,7 @@ struct ChangedResources: MarkdownResources {
   func highlight(lines: [String], language: String) -> [[CodeRun]]? { nil }
 }
 
-@Suite(.timeLimit(.minutes(1)))
+@Suite(.serialized, .timeLimit(.minutes(1)))
 struct SavedPaginationTests {
   static let longCells: String = {
     let long = (0..<150).map { "word\($0)" }.joined(separator: " ")
@@ -44,15 +44,16 @@ struct SavedPaginationTests {
     try JSONDecoder().decode(SavedPagination.self, from: JSONEncoder().encode(saved))
   }
 
-  @Test(arguments: 1...6) func savingAfterAnyPageAndGoingOnGivesTheSamePages(_ part: Int) async throws {
-    let whole = MarkdownPaginator(Self.flow(), template: Self.template)
+  @Test func savingAfterAnyPageAndGoingOnGivesTheSamePages() async throws {
+    let flow = Self.flow()
+    let whole = MarkdownPaginator(flow, template: Self.template)
     let pages = try await whole.allPages()
     let boundaries = whole.pagination.boundaries
     #expect(boundaries.contains { !$0.pending.isEmpty } && boundaries.contains { !$0.placedAhead.isEmpty })
     #expect(boundaries.contains { Set($0.text.position?.characters ?? []).count > 1 })
     #expect(pages.count >= 6)
-    for laidOut in stride(from: part, through: pages.count, by: 6) {
-      let first = MarkdownPaginator(Self.flow(), template: Self.template)
+    for laidOut in 1...pages.count {
+      let first = MarkdownPaginator(flow, template: Self.template)
       _ = try await first.page(at: laidOut - 1)
       let saved = try Self.throughJSON(await first.saved(resourcesVersion: "1"))
       let restored = MarkdownPaginator(Self.flow(), template: Self.template)

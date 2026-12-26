@@ -203,7 +203,9 @@ struct FlowEdgeTests {
     #expect(pages.isOver && pages.fragments.flatMap(\.images).count == 1)
   }
 
-  @Test(arguments: Array(1...16) + [1_025, 1_039, 1_152]) func smallRegionsMostlyCoveredStillEnd(_ seed: Int) {
+  @Test(.serialized, arguments: Array(1...16) + [1_025, 1_039, 1_152]) func smallRegionsMostlyCoveredStillEnd(
+    _ seed: Int
+  ) {
     var random = SeededNumbers(seed)
     let regions = (0..<7).map { _ in
       var region = FlowTests.randomRegion(&random)

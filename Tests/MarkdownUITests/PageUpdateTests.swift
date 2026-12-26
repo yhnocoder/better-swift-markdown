@@ -72,7 +72,7 @@ extension MDTable {
   var name: String { rows.first?.first?.text.string ?? "" }
 }
 
-@Suite(.timeLimit(.minutes(1)))
+@Suite(.serialized, .timeLimit(.minutes(1)))
 struct PageUpdateTests {
   static let rule: @Sendable (MDBlock) -> BlockRule = { block in
     var rule = BlockRule()
@@ -137,7 +137,7 @@ struct PageUpdateTests {
     }
   }
 
-  @Test(.serialized, arguments: 1...24) func updatedPagesAreThoseLaidOutAnew(_ seed: Int) async throws {
+  @Test(arguments: 1...24) func updatedPagesAreThoseLaidOutAnew(_ seed: Int) async throws {
     var random = RandomText(seed)
     var blocks = (0..<random.number(5...45)).map { _ in random.block() }
     let template = Self.template(seed)
