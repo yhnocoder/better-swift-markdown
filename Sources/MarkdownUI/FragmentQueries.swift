@@ -84,11 +84,16 @@ extension MarkdownFragment {
     lines.filter(\.isFormula).map { Formula(source: $0.source, frame: $0.frame, isRepeated: $0.isRepeated) }
   }
 
-  public var headings: [MarkdownHeading] { flow.headings.filter { shows($0.source.lowerBound) } }
+  public var headings: [MarkdownHeading] {
+    flow.document.blocks[textBlocks].filter { shows($0.range.lowerBound) }.compactMap(flow.heading)
+  }
+
+  private var textBlocks: Range<Int> { start.text.block..<min(flow.count, end.text.block + 1) }
 
   public func shows(_ offset: Int) -> Bool {
-    guard let place = flow.place(of: offset) else { return false }
-    if flow.placement(of: place.block) != .inline { return blockFrames.contains { $0.block == place.block } }
+    guard let block = flow.block(holding: offset) else { return false }
+    if flow.placement(of: block) != .inline { return blockFrames.contains { $0.block == block } }
+    guard textBlocks.contains(block), let place = flow.place(of: offset) else { return false }
     return place.isAtOrAfter(start.text) && !place.isAtOrAfter(end.text)
   }
 

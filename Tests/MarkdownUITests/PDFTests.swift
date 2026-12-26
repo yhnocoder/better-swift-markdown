@@ -173,6 +173,24 @@ struct PDFTests {
     #expect(pages.flatMap(\.headings) == headings && headings.count == 3)
   }
 
+  @Test func theHeadingsOfAPageAskOnlyForTheirOwnReferences() async throws {
+    let resources = CountingResources()
+    let blocks = (0..<40).flatMap { ["# About [[Label \($0)]]", "Some words below it."] }
+    let flow = PageUpdateTests.flow(blocks, resources)
+    let pages = try await MarkdownPaginator(flow) { _ in
+      PaginatorTests.template(PaginatorTests.region(200))
+    }.allPages()
+    #expect(pages.count > 3)
+    var texts: [String] = []
+    for page in pages {
+      resources.asked.withLock { $0 = [] }
+      let shown = page.headings.map(\.heading.text)
+      #expect(Set(shown) == Set(resources.asked.withLock { $0 }.map { "About \($0)" }))
+      texts += shown
+    }
+    #expect(texts == (0..<40).map { "About Label \($0)" })
+  }
+
   @Test func aJumpToAPageLeftOutIsNotWritten() async throws {
     let pages = try await Self.paginator().allPages()
     let marks = PDFPageMarks.marks(on: [pages[0]], link: Self.destinations)

@@ -16,13 +16,15 @@ struct FlowPlace: Equatable {
 }
 
 extension MarkdownFlow {
+  func block(holding offset: Int) -> Int? {
+    count == 0 ? nil : min(count - 1, document.blocks.partitionPoint { $0.range.upperBound < offset })
+  }
+
   func place(of offset: Int) -> FlowPlace? {
-    let blocks = document.blocks
-    guard !blocks.isEmpty else { return nil }
-    let ending = blocks.partitionPoint { $0.range.upperBound < offset }
-    guard ending < blocks.count else { return place(of: blocks[count - 1].range.upperBound) }
-    var place = FlowPlace(block: ending)
-    let leaves = block(ending).leaves
+    guard let holding = block(holding: offset) else { return nil }
+    let offset = min(offset, document.blocks[count - 1].range.upperBound)
+    var place = FlowPlace(block: holding)
+    let leaves = block(holding).leaves
     place.leaf = Self.nearest(offset, in: leaves.leaves.map { $0.span(in: leaves) })
     let texts = leaves.leaves[place.leaf].texts(in: leaves)
     place.cell = Self.nearest(offset, in: texts.map(\.display.sourceSpan))
