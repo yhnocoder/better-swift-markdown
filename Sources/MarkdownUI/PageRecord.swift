@@ -1,18 +1,18 @@
 import MarkdownCore
 
-struct BlockSource: Sendable, Hashable {
+struct BlockSource: Sendable, Hashable, Codable {
   var block: Int
   var range: Range<Int>
 }
 
-struct PageRecord: Sendable, Hashable {
-  struct Forced: Sendable, Hashable {
+struct PageRecord: Sendable, Hashable, Codable {
+  struct Forced: Sendable, Hashable, Codable {
     var source: BlockSource
     var width: Double
     var height: Double
   }
 
-  struct Relaxed: Sendable, Hashable {
+  struct Relaxed: Sendable, Hashable, Codable {
     var source: BlockSource
     var rule: RelaxedRule.Rule
   }
@@ -36,14 +36,14 @@ extension MarkdownFlow {
   }
 }
 
-struct PageStart: Sendable, Hashable {
+struct PageStart: Sendable, Hashable, Codable {
   var index = 0
   var position = MarkdownPosition.start
   var blankPages = 0
   var idleRegions = 0
 }
 
-struct Pagination: Sendable {
+struct Pagination: Sendable, Hashable, Codable {
   private(set) var boundaries = [MarkdownPosition.start]
   private(set) var records: [PageRecord] = []
   private(set) var next: PageStart? = PageStart()
@@ -54,6 +54,12 @@ struct Pagination: Sendable {
     records.append(record)
     boundaries.append(end.position)
     next = isFinished ? nil : end
+  }
+
+  mutating func goBack(to page: Int) {
+    boundaries.removeSubrange((page + 1)...)
+    records.removeSubrange(page...)
+    next = PageStart(index: page, position: boundaries[page])
   }
 
   func page(holding place: FlowPlace, isFloat: Bool) -> Int? {

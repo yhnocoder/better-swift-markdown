@@ -126,7 +126,7 @@ public struct MarkdownTheme: Sendable, Hashable {
 
   /// Font families as CSS lists them: the first one that exists draws, the rest are its fallbacks in order (Chinese text
   /// falls back as the web page's does, not as the system would). "-apple-system" is the system font.
-  public struct Fonts: Sendable, Hashable {
+  public struct Fonts: Sendable, Hashable, Codable {
     /// --sys, --mono, --md-hand
     public var body, mono, hand: [String]
     /// each heading level's family (Warm Ink sets h1 apart); --md-heading-font
@@ -140,7 +140,7 @@ public struct MarkdownTheme: Sendable, Hashable {
   }
 
   /// Sizes in points at 100 %; a relative size is a multiple of the body size (CSS em)
-  public struct Metrics: Sendable, Hashable {
+  public struct Metrics: Sendable, Hashable, Codable {
     /// --md-fs
     public var bodySize: Double = 13.5
     /// line-height of body text, as a multiple of its size
@@ -304,7 +304,7 @@ public struct MarkdownTheme: Sendable, Hashable {
   }
 }
 
-public struct MarkdownTypography: Sendable, Hashable {
+public struct MarkdownTypography: Sendable, Hashable, Codable {
   public var fonts: MarkdownTheme.Fonts
   public var metrics: MarkdownTheme.Metrics
   public var italicComments: Bool

@@ -24,17 +24,9 @@ extension MarkdownFlow {
     var place = FlowPlace(block: ending)
     let leaves = block(ending).leaves
     place.leaf = Self.nearest(offset, in: leaves.leaves.map { $0.span(in: leaves) })
-    switch leaves.leaves[place.leaf].content {
-    case .text(let text):
-      place.character = text.display.character(at: offset)
-    case .codeLine(let line, _):
-      place.character = line.text.display.character(at: offset)
-    case .tableRow(let table, let row):
-      let cells = leaves.tables[table].cells[row]
-      place.cell = Self.nearest(offset, in: cells.map(\.display.sourceSpan))
-      place.character = cells[safe: place.cell]?.display.character(at: offset) ?? 0
-    case .diagram, .formula, .rule, .empty: break
-    }
+    let texts = leaves.leaves[place.leaf].texts(in: leaves)
+    place.cell = Self.nearest(offset, in: texts.map(\.display.sourceSpan))
+    place.character = texts[safe: place.cell]?.display.character(at: offset) ?? 0
     return place
   }
 
@@ -46,16 +38,21 @@ extension MarkdownFlow {
 }
 
 extension Leaf {
-  fileprivate func span(in leaves: BlockLeaves) -> ClosedRange<Int> {
+  func texts(in leaves: BlockLeaves) -> [PreparedText] {
     switch content {
-    case .text(let text): text.display.sourceSpan
-    case .codeLine(let line, _): line.text.display.sourceSpan
-    case .tableRow(let table, let row):
-      leaves.tables[table].cells[row].map(\.display.sourceSpan).reduce(nil) { (whole: ClosedRange<Int>?, cell) in
-        whole.map { min($0.lowerBound, cell.lowerBound)...max($0.upperBound, cell.upperBound) } ?? cell
-      } ?? source.lowerBound...source.upperBound
-    case .diagram, .formula, .rule, .empty: source.lowerBound...source.upperBound
+    case .text(let text): [text]
+    case .codeLine(let line, _): [line.text]
+    case .tableRow(let table, let row): leaves.tables[table].cells[row]
+    case .diagram, .formula, .rule, .empty: []
     }
+  }
+
+  fileprivate func span(in leaves: BlockLeaves) -> ClosedRange<Int> {
+    let spans = texts(in: leaves).map(\.display.sourceSpan)
+    guard let first = spans.map(\.lowerBound).min(), let last = spans.map(\.upperBound).max() else {
+      return source.lowerBound...source.upperBound
+    }
+    return first...last
   }
 }
 

@@ -1,7 +1,7 @@
 import CoreGraphics
 
-public struct PageMargins: Sendable, Hashable {
-  public struct Sides: Sendable, Hashable {
+public struct PageMargins: Sendable, Hashable, Codable {
+  public struct Sides: Sendable, Hashable, Codable {
     public var left: CGFloat
     public var right: CGFloat
 
@@ -41,7 +41,7 @@ public struct PageMargins: Sendable, Hashable {
   public func sides(ofPage index: Int) -> Sides { index.isMultiple(of: 2) ? firstPage : secondPage }
 }
 
-public struct PlacedRegion: Sendable, Hashable {
+public struct PlacedRegion: Sendable, Hashable, Codable {
   public var origin: CGPoint
   public var region: MarkdownRegion
 
@@ -51,7 +51,7 @@ public struct PlacedRegion: Sendable, Hashable {
   }
 }
 
-public struct PageTemplate: Sendable, Hashable {
+public struct PageTemplate: Sendable, Hashable, Codable {
   public var size: CGSize
   public var regions: [PlacedRegion]
 

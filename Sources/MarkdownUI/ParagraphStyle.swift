@@ -1,10 +1,10 @@
 import CoreGraphics
 
-public struct ParagraphStyle: Sendable, Hashable {
-  public enum Alignment: Sendable, Hashable {
+public struct ParagraphStyle: Sendable, Hashable, Codable {
+  public enum Alignment: Sendable, Hashable, Codable {
     case left, center, right, justified
   }
-  public enum LineBreaking: Sendable, Hashable {
+  public enum LineBreaking: Sendable, Hashable, Codable {
     case lineByLine
     case optimal
     case balanced
@@ -43,7 +43,7 @@ public struct ParagraphStyle: Sendable, Hashable {
   }()
 }
 
-public struct ParagraphStyles: Sendable, Hashable {
+public struct ParagraphStyles: Sendable, Hashable, Codable {
   public var body: ParagraphStyle
   public var headings: [ParagraphStyle]
   public var list: ParagraphStyle

@@ -17,7 +17,7 @@ extension MarkdownFlow {
     document.blocks.compactMap { block in
       guard case .heading(let level) = block.kind else { return nil }
       let text = block.plainText { label, target in
-        switch self.reference(label: label, target: target) {
+        switch resources.ref(label: label, target: target) {
         case .found(let title, _): title
         case .broken(_, let title, _): title
         case nil: label

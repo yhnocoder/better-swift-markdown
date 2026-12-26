@@ -9,6 +9,7 @@ import JavaScriptCore
 public final class JSEngines: MathTypesetter, DiagramRenderer, @unchecked Sendable {
   /// what text inside formulas and diagrams is measured and drawn with
   public let textFont: [String]
+  let configuration: Configuration
   private let script: String
   private let pool = NSCondition()
   private var idle: [Engine] = []
@@ -16,6 +17,11 @@ public final class JSEngines: MathTypesetter, DiagramRenderer, @unchecked Sendab
   private let limit: Int
   private let results = Cache<MathKey, MathResult>(limit: 20_000)
   private let diagrams = Cache<DiagramKey, DiagramResult>(limit: 500)
+
+  struct Configuration: Hashable, Codable {
+    var textFont: [String]
+    var script: String
+  }
 
   struct DiagramKey: Hashable {
     let source: String
@@ -44,6 +50,7 @@ public final class JSEngines: MathTypesetter, DiagramRenderer, @unchecked Sendab
     self.script = try String(contentsOf: script, encoding: .utf8)
     limit = max(1, engines)
     self.textFont = textFont
+    configuration = Configuration(textFont: textFont, script: Digest.sha256(Data(self.script.utf8)))
   }
 
   /// an idle engine, or a new one while under the limit, or the next one to come back

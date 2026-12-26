@@ -9,8 +9,8 @@ public final class MarkdownFlow: @unchecked Sendable {
   public let options: FlowOptions
   let rules: [BlockRule]
   let greatestLead: Int
-  private let resources: MarkdownResources
-  private let info: MDLayoutInfo?
+  let resources: MarkdownResources
+  let info: MDLayoutInfo?
   private let counters: [BlockCounters]
   private let gaps: BlockGaps
   private let edges: [BlockGaps.Edges]
@@ -66,8 +66,6 @@ public final class MarkdownFlow: @unchecked Sendable {
   var narrowestLine: CGFloat { options.minimumWrapEms * typography.metrics.em(1) }
 
   func gap(after p: Int, before b: Int) -> CGFloat { gaps.gap(after: edges[p], before: edges[b]) }
-
-  func reference(label: String, target: String?) -> MarkdownRefHit? { resources.ref(label: label, target: target) }
 
   func isFigure(_ block: Int) -> Bool {
     if case .mermaid = document.blocks[block].kind { return resources.diagrams != nil }

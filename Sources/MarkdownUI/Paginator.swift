@@ -70,6 +70,10 @@ public final class MarkdownPaginator: Sendable {
       guard let start = self.state.withLock({ index < $0.records.count ? $0.boundaries[index] : nil }) else {
         return nil
       }
+      guard self.flow.holds(start) else {
+        self.state.withLock { $0.goBack(to: index - 1) }
+        return nil
+      }
       if let page = self.recent.page(index) { return .found(page) }
       let page = try self.fill(PageStart(index: index, position: start), cancellation).page
       self.recent.keep(page)
@@ -103,6 +107,10 @@ public final class MarkdownPaginator: Sendable {
     return state.withLock { $0.page(holding: place, isFloat: isFloat) }
   }
 
+  func goOn(from saved: Pagination) {
+    state.withLock { if saved.records.count >= $0.records.count { $0 = saved } }
+  }
+
   private enum Search<Found: Sendable>: Sendable {
     case found(Found)
     case nowhere
@@ -126,6 +134,10 @@ public final class MarkdownPaginator: Sendable {
 
   private func layOutNext(_ cancellation: Cancellation) throws -> Bool {
     guard let start = state.withLock({ $0.next }) else { return false }
+    guard flow.holds(start.position) else {
+      state.withLock { $0.goBack(to: start.index - 1) }
+      return true
+    }
     let filled = try fill(start, cancellation)
     recent.keep(filled.page)
     state.withLock { $0.add(filled.record, endingAt: filled.next, isFinished: filled.isFinished) }
