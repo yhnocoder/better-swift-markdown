@@ -131,6 +131,19 @@ struct FlowEdgeTests {
     complete(Pages(flow) { _ in region }.fragments, flow)
   }
 
+  @Test func aFloatWithNoRoomBesideAnExclusionSaysHowLargeItIs() throws {
+    let flow = FlowTests.flow("one\n\n![](small.png)") { block in
+      var rule = BlockRule()
+      if block.range.lowerBound > 0 { rule.placement = .top(maximumLead: 3) }
+      return rule
+    }
+    var region = region(300, 200)
+    region.exclusions = [CGRect(x: 100, y: 0, width: 50, height: 195)]
+    let page = flow.fill(region)
+    let waiting = try #require(page.waitingFloats.first)
+    #expect(page.images.isEmpty && waiting.neededSize.width > 0 && waiting.neededSize.height > 0)
+  }
+
   @Test(arguments: [24, 40, 90] as [CGFloat]) func veryNarrowColumnsStillEnd(_ width: CGFloat) {
     let flow = FlowTests.flow(Self.mixed)
     let pages = Pages(flow, atMost: 4_000) { _ in region(width, 260, columns: 2) }.fragments

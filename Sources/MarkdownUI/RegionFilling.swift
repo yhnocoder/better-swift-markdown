@@ -66,8 +66,6 @@ struct RegionFilling {
   private var isForced: Bool { oversized == .force }
   private var textEnd: TextCursor { TextCursor(block: flow.count) }
 
-  // MARK: one column
-
   private struct FilledColumn {
     var rows: [FlowRow] = []
     var sides: [SideFigure] = []
@@ -155,8 +153,6 @@ struct RegionFilling {
       end: filling.holdsEveryRow ? made.end?.reason : nil,
       relaxed: filling.brokenRules.map { RelaxedRule(rule: .init($0), source: last.source) })
   }
-
-  // MARK: figures at the top and bottom of a column or a region
 
   private struct Figures {
     struct Placed {
@@ -265,8 +261,6 @@ struct RegionFilling {
     state.figuresAtTop += figures.top.count
     state.figuresAtBottom += figures.bottom.count
   }
-
-  // MARK: columns side by side
 
   private enum SegmentEnd: Equatable {
     case limit
@@ -408,8 +402,6 @@ struct RegionFilling {
     }
     return shorter ?? whole
   }
-
-  // MARK: the region
 
   func fill(from start: MarkdownPosition, minimumStartLines: Int) -> MarkdownFragment {
     var state = FillState(start)
@@ -581,9 +573,7 @@ struct RegionFilling {
 
   private func neededSize(_ block: Int) -> CGSize {
     let width = span(of: block) == .all ? region.fullWidthColumn.width : region.columns.map(\.width).max() ?? 0
-    if case .tooLarge(let size) = flow.figure(block, in: ColumnSize(width: width, height: region.height)).fit {
-      return size
-    }
-    return .zero
+    let figure = flow.figure(block, in: ColumnSize(width: width, height: region.height))
+    return if case .tooLarge(let size) = figure.fit { size } else { figure.size }
   }
 }
