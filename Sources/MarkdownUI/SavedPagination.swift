@@ -68,10 +68,6 @@ struct LayoutEnvironment: Hashable, Codable {
 }
 
 struct LayoutInputs: Codable {
-  struct Engine: Hashable, Codable {
-    var configuration: JSEngines.Configuration?
-  }
-
   var source: String
   var typography: MarkdownTypography
   var options: FlowOptions
@@ -79,8 +75,8 @@ struct LayoutInputs: Codable {
   var tables: [MDLayoutInfo.Table?]?
   var wrap: [Int]?
   var mathPreamble: String
-  var math: Engine?
-  var diagrams: Engine?
+  var math: EngineInputs?
+  var diagrams: EngineInputs?
   var resourcesVersion: String
   var templates: [PageTemplate]
   var environment: LayoutEnvironment
@@ -96,8 +92,8 @@ struct LayoutInputs: Codable {
     tables = flow.info?.tables
     wrap = flow.info?.wrap
     mathPreamble = flow.resources.mathPreamble
-    math = flow.resources.math.map { Engine(configuration: ($0 as? JSEngines)?.configuration) }
-    diagrams = flow.resources.diagrams.map { Engine(configuration: ($0 as? JSEngines)?.configuration) }
+    math = EngineInputs(flow.resources.math)
+    diagrams = EngineInputs(flow.resources.diagrams)
     self.resourcesVersion = resourcesVersion
     self.templates = templates
     self.environment = environment
@@ -149,14 +145,14 @@ extension Pagination {
     let isRecord = { (page: Int, record: PageRecord) in
       record.floats.allSatisfy(isBlock) && record.forced.map(\.source.block).allSatisfy(isBlock)
         && record.relaxed.map(\.source.block).allSatisfy(isBlock)
-        && (page...page + MarkdownPaginator.mostIdleSteps).contains(record.searchedThrough)
+        && record.farthest <= flow.count && boundaries[page].text.block <= record.farthest
+        && (page...page + MarkdownPaginator.mostIdlePages).contains(record.searchedThrough)
     }
     return boundaries.count == records.count + 1 && boundaries[0] == .start && boundaries.allSatisfy(isPosition)
       && zip(boundaries, boundaries.dropFirst()).allSatisfy {
         ($0.text.block, $0.text.leaf) <= ($1.text.block, $1.text.leaf)
       }
       && records.enumerated().allSatisfy(isRecord)
-      && (next.map { $0.index == records.count && $0.position == boundaries.last } ?? true)
   }
 }
 

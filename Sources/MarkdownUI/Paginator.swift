@@ -23,16 +23,24 @@ public struct PagedRelaxedRule: Sendable, Hashable {
 }
 
 public final class MarkdownPaginator: Sendable {
-  static let mostIdleSteps = 100
+  static let mostIdlePages = 100
 
   public let flow: MarkdownFlow
   let template: @Sendable (Int) -> PageTemplate
   let queue = LayoutQueue()
   private let state = Mutex(Pagination())
   private let recent = RecentPages()
+  private let known: [MarkdownPosition: [KnownPage]]
 
-  public init(_ flow: MarkdownFlow, template: @escaping @Sendable (Int) -> PageTemplate) {
+  public convenience init(_ flow: MarkdownFlow, template: @escaping @Sendable (Int) -> PageTemplate) {
+    self.init(flow, known: [:], template: template)
+  }
+
+  private init(
+    _ flow: MarkdownFlow, known: [MarkdownPosition: [KnownPage]], template: @escaping @Sendable (Int) -> PageTemplate
+  ) {
     self.flow = flow
+    self.known = known
     self.template = template
   }
 
@@ -75,7 +83,7 @@ public final class MarkdownPaginator: Sendable {
         return nil
       }
       if let page = self.recent.page(index) { return .found(page) }
-      let page = try self.fill(PageStart(index: index, position: start), cancellation).page
+      let page = try self.fill(index, from: start, cancellation).page
       self.recent.keep(page)
       return .found(page)
     }
@@ -133,86 +141,108 @@ public final class MarkdownPaginator: Sendable {
   }
 
   private func layOutNext(_ cancellation: Cancellation) throws -> Bool {
-    guard let start = state.withLock({ $0.next }) else { return false }
-    guard flow.holds(start.position) else {
-      state.withLock { $0.goBack(to: start.index - 1) }
+    let (index, start, idlePages, isFinished) = state.withLock {
+      ($0.records.count, $0.boundaries[$0.records.count], $0.idlePages, $0.isFinished)
+    }
+    if isFinished { return false }
+    if var page = try known[start]?.first(where: { try hasSameRegions($0, at: index, cancellation) }) {
+      page.record.searchedThrough += index - page.index
+      return add(page)
+    }
+    guard flow.holds(start) else {
+      state.withLock { $0.goBack(to: index - 1) }
       return true
     }
-    let filled = try fill(start, cancellation)
+    let filled = try fill(index, from: start, cancellation)
+    if !filled.known.isFinished, filled.known.end == start, idlePages >= Self.mostIdlePages {
+      throw MarkdownPaginationError.noProgress(page: index)
+    }
     recent.keep(filled.page)
-    state.withLock { $0.add(filled.record, endingAt: filled.next, isFinished: filled.isFinished) }
+    return add(filled.known)
+  }
+
+  private func add(_ page: KnownPage) -> Bool {
+    state.withLock { $0.add(page.record, endingAt: page.end, isFinished: page.isFinished) }
     return true
   }
 
-  private struct FilledPage {
-    var page: MarkdownPage
-    var record: PageRecord
-    var next: PageStart
-    var isFinished: Bool
+  private func hasSameRegions(_ page: KnownPage, at index: Int, _ cancellation: Cancellation) throws -> Bool {
+    if page.index == index { return true }
+    let regions = { (page: Int) in self.template(page).usableRegions.map(\.region) }
+    guard regions(page.index) == regions(index) else { return false }
+    return try (0...page.record.searchedThrough - page.index).dropFirst().allSatisfy { ahead in
+      try cancellation.check()
+      return regions(page.index + ahead).first == regions(index + ahead).first
+    }
   }
 
-  private func fill(_ start: PageStart, _ cancellation: Cancellation) throws -> FilledPage {
-    let index = start.index
+  public func updating(to flow: MarkdownFlow) -> MarkdownPaginator {
+    let laidOut = pagination
+    let pages = laidOut.records.indices.map { i in
+      KnownPage(
+        index: i, start: laidOut.boundaries[i], end: laidOut.boundaries[i + 1], record: laidOut.records[i],
+        isFinished: laidOut.isFinished && i == laidOut.records.count - 1)
+    }
+    let moves = BlockMoves(from: self.flow, to: flow)
+    let waiting = laidOut.isFinished ? [] : self.known.values.flatMap(\.self)
+    let known = (pages + waiting).compactMap { $0.moved(by: moves) }
+    return MarkdownPaginator(flow, known: Dictionary(grouping: known, by: \.start), template: template)
+  }
+
+  private func fill(
+    _ index: Int, from start: MarkdownPosition, _ cancellation: Cancellation
+  ) throws -> (page: MarkdownPage, known: KnownPage) {
     let template = self.template(index)
     let regions = template.usableRegions
+    let reader = FlowReader(flow)
     var parts: [MarkdownPage.Part] = []
-    var next = start
-    next.index += 1
-    next.blankPages = regions.isEmpty ? start.blankPages + 1 : 0
+    var end = start
     var isFinished = false
-    var record = PageRecord(searchedThrough: index)
-    if next.blankPages > Self.mostIdleSteps { throw MarkdownPaginationError.noProgress(page: index) }
+    var searchedThrough = index
+    reader.reach(start.text.block)
+    let turnBefore = reader.turnsPage(at: start.text)
     for (i, placed) in regions.enumerated() {
       try cancellation.check()
       let following: MarkdownRegion?
       if i + 1 < regions.count {
         following = regions[i + 1].region
       } else {
-        (following, record.searchedThrough) = try firstRegion(after: index, cancellation)
+        (following, searchedThrough) = try firstRegion(after: index, cancellation)
       }
-      let fragment = flow.fill(placed.region, from: next.position, following: following, oversized: .force)
-      next.idleRegions = fragment.end == next.position ? next.idleRegions + 1 : 0
-      if next.idleRegions > Self.mostIdleSteps { throw MarkdownPaginationError.noProgress(page: index) }
+      let filling = RegionFilling(
+        flow: reader, region: placed.region, following: following ?? placed.region, floats: .place, oversized: .force)
+      let fragment = filling.fill(from: end, minimumStartLines: 0)
       parts.append(MarkdownPage.Part(origin: placed.origin, fragment: fragment))
-      next.position = fragment.end
+      end = fragment.end
       isFinished = fragment.isFinished
       if isFinished { break }
-      let regionBreak = flow.regionBreak(at: next.position.text)
-      if regionBreak != nil, regionBreak != flow.regionBreak(at: start.position.text) { break }
+      if let turn = reader.turnsPage(at: end.text), turn != turnBefore { break }
     }
     let fragments = parts.map(\.fragment)
-    record.floats = fragments.flatMap(\.blockFrames).map(\.block).filter { flow.placement(of: $0) != .inline }
-    record.forced = fragments.flatMap(\.forced).map {
-      PageRecord.Forced(
-        source: flow.blockSource($0.source), width: $0.neededSize.width, height: $0.neededSize.height)
-    }
-    record.relaxed = fragments.flatMap(\.relaxed).map {
-      PageRecord.Relaxed(source: flow.blockSource($0.source), rule: $0.rule)
-    }
-    return FilledPage(
-      page: MarkdownPage(index: index, size: template.size, parts: parts), record: record, next: next,
-      isFinished: isFinished)
+    let record = PageRecord(
+      floats: fragments.flatMap(\.blockFrames).map(\.block).filter { flow.placement(of: $0) != .inline },
+      forced: fragments.flatMap(\.forced).map {
+        PageRecord.Forced(
+          source: flow.blockSource($0.source), width: $0.neededSize.width, height: $0.neededSize.height)
+      },
+      relaxed: fragments.flatMap(\.relaxed).map {
+        PageRecord.Relaxed(source: flow.blockSource($0.source), rule: $0.rule)
+      },
+      farthest: reader.farthest, searchedThrough: searchedThrough)
+    return (
+      MarkdownPage(index: index, size: template.size, parts: parts),
+      KnownPage(index: index, start: start, end: end, record: record, isFinished: isFinished)
+    )
   }
 
   private func firstRegion(
     after index: Int, _ cancellation: Cancellation
   ) throws -> (region: MarkdownRegion?, searchedThrough: Int) {
-    for next in (index + 1)...(index + Self.mostIdleSteps) {
+    for next in (index + 1)...(index + Self.mostIdlePages) {
       try cancellation.check()
       if let region = template(next).usableRegions.first { return (region.region, next) }
     }
-    return (nil, index + Self.mostIdleSteps)
-  }
-}
-
-extension MarkdownFlow {
-  fileprivate func regionBreak(at cursor: TextCursor) -> Int? {
-    guard cursor.isAtBlockStart else { return nil }
-    for block in cursor.block..<count {
-      if rules[block].breakBefore == .region { return block }
-      if placement(of: block) == .inline { return nil }
-    }
-    return nil
+    return (nil, index + Self.mostIdlePages)
   }
 }
 

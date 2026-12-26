@@ -20,6 +20,7 @@ struct PageRecord: Sendable, Hashable, Codable {
   var floats: [Int] = []
   var forced: [Forced] = []
   var relaxed: [Relaxed] = []
+  var farthest: Int
   var searchedThrough: Int
 }
 
@@ -36,30 +37,23 @@ extension MarkdownFlow {
   }
 }
 
-struct PageStart: Sendable, Hashable, Codable {
-  var index = 0
-  var position = MarkdownPosition.start
-  var blankPages = 0
-  var idleRegions = 0
-}
-
 struct Pagination: Sendable, Hashable, Codable {
   private(set) var boundaries = [MarkdownPosition.start]
   private(set) var records: [PageRecord] = []
-  private(set) var next: PageStart? = PageStart()
+  private(set) var isFinished = false
 
-  var isFinished: Bool { next == nil }
+  var idlePages: Int { boundaries.reversed().prefix { $0 == boundaries.last }.count - 1 }
 
-  mutating func add(_ record: PageRecord, endingAt end: PageStart, isFinished: Bool) {
+  mutating func add(_ record: PageRecord, endingAt end: MarkdownPosition, isFinished: Bool) {
     records.append(record)
-    boundaries.append(end.position)
-    next = isFinished ? nil : end
+    boundaries.append(end)
+    self.isFinished = isFinished
   }
 
   mutating func goBack(to page: Int) {
     boundaries.removeSubrange((page + 1)...)
     records.removeSubrange(page...)
-    next = PageStart(index: page, position: boundaries[page])
+    isFinished = false
   }
 
   func page(holding place: FlowPlace, isFloat: Bool) -> Int? {

@@ -220,7 +220,9 @@ extension MarkdownFlow {
     _ region: MarkdownRegion, from start: MarkdownPosition = .start, following: MarkdownRegion? = nil,
     minimumStartLines: Int = 0, floats: FloatPolicy = .place, oversized: OversizedPolicy = .stop
   ) -> MarkdownFragment {
-    RegionFilling(flow: self, region: region, following: following ?? region, floats: floats, oversized: oversized)
-      .fill(from: start, minimumStartLines: minimumStartLines)
+    RegionFilling(
+      flow: FlowReader(self), region: region, following: following ?? region, floats: floats, oversized: oversized
+    )
+    .fill(from: start, minimumStartLines: minimumStartLines)
   }
 }

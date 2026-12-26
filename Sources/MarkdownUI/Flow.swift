@@ -4,14 +4,10 @@ import MarkdownCore
 import TypesetCore
 
 public final class MarkdownFlow: @unchecked Sendable {
-  public let document: MarkdownDocument
-  public let typography: MarkdownTypography
-  public let options: FlowOptions
-  let rules: [BlockRule]
-  let greatestLead: Int
-  let resources: MarkdownResources
-  let info: MDLayoutInfo?
-  private let counters: [BlockCounters]
+  let inputs: FlowInputs
+  let counters: [BlockCounters]
+  private(set) var ids: [BlockID] = []
+  private(set) var farthestLead: [Int] = []
   private let gaps: BlockGaps
   private let edges: [BlockGaps.Edges]
   private let lock = NSLock()
@@ -19,34 +15,49 @@ public final class MarkdownFlow: @unchecked Sendable {
   private var rowsMade = RecentValues<RowKey, LeafRows>()
   private var tablesSet = RecentValues<TableKey, SetTable>()
 
-  public init(
+  public var document: MarkdownDocument { inputs.document }
+  public var typography: MarkdownTypography { inputs.typography }
+  public var options: FlowOptions { inputs.options }
+  var rules: [BlockRule] { inputs.rules }
+  var resources: MarkdownResources { inputs.resources }
+  var info: MDLayoutInfo? { inputs.info }
+
+  public convenience init(
     _ document: MarkdownDocument, typography: MarkdownTypography, resources: MarkdownResources,
     info: MDLayoutInfo? = nil, options: FlowOptions = FlowOptions(),
     rule: @Sendable (MDBlock) -> BlockRule = { _ in BlockRule() }
   ) {
-    self.document = document
-    self.typography = typography
-    self.resources = resources
-    self.info = info
-    self.options = options
-    let rules = document.blocks.map(rule)
-    self.rules = rules
-    greatestLead = rules.reduce(0) { most, rule in
-      switch rule.placement {
-      case .top(let lead), .bottom(let lead): max(most, min(lead, document.blocks.count))
-      case .inline, .wrap: most
-      }
-    }
+    let inputs = FlowInputs(
+      document: document, typography: typography, resources: resources, info: info, options: options,
+      rules: document.blocks.map(rule))
+    self.init(inputs) { $0.document.blocks.map { _ in .new() } }
+  }
+
+  init(_ inputs: FlowInputs, ids: (MarkdownFlow) -> [BlockID]) {
+    self.inputs = inputs
+    let (document, typography, resources, info) = (
+      inputs.document, inputs.typography, inputs.resources, inputs.info
+    )
     var count = BlockCounter(drawsDiagram: { Self.draws($0, resources, typography, info) })
-    counters = document.blocks.map { block in
-      defer { count.add(block) }
-      return count.counters
-    }
+    counters =
+      [count.counters]
+      + document.blocks.map { block in
+        count.add(block)
+        return count.counters
+      }
     gaps = BlockGaps(typography, resources)
-    edges = zip(document.blocks, rules).map { block, rule in
+    edges = zip(document.blocks, inputs.rules).map { block, rule in
       BlockGaps(typography.overriding(rule.paragraph, for: block), resources).edges(block)
     }
     prepared = Array(repeating: nil, count: document.blocks.count)
+    farthestLead = Self.farthestLeads(
+      document.blocks.indices.map { block in
+        switch placement(of: block) {
+        case .top(let lead), .bottom(let lead): lead
+        case .inline, .wrap: 0
+        }
+      })
+    self.ids = ids(self)
   }
 
   private static func draws(

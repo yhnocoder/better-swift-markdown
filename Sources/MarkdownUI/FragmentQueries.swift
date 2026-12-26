@@ -100,7 +100,7 @@ extension MarkdownFragment {
     let space = ColumnSpace(
       x: 0, top: 0, width: column.width, height: .infinity, fullHeight: region.height, isLastInRegion: true)
     return ColumnRows(
-      flow, from: end.text, in: space, limit: flow.count, elsewhere: Set(end.pending + end.placedAhead)
+      FlowReader(flow), from: end.text, in: space, limit: flow.count, elsewhere: Set(end.pending + end.placedAhead)
     ).row(at: 0, top: 0)
   }
 }

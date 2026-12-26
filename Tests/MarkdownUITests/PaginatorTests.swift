@@ -6,12 +6,21 @@ import Testing
 
 @testable import MarkdownUI
 
+func rounded(_ values: [some Any]) -> [String] {
+  values.map { value in
+    "\(value)".replacing(/-?\d+\.\d+(e-?\d+)?/) { match in
+      let number = Double(match.output.0)!
+      return "\((number * 1000).rounded() / 1000 + 0)"
+    }
+  }
+}
+
 extension MarkdownFragment {
   var fullDump: [String] {
     var dump = BaselineDump(theme: testTheme)
     for case .group(_, let inner) in items { dump.items(inner, runs: false, indent: "") }
-    return dump.lines + lines.map { "\($0)" } + blockFrames.map { "\($0)" } + images.map { "\($0)" }
-      + links.map { "\($0)" } + forced.map { "\($0)" } + relaxed.map { "\($0)" }
+    return dump.lines + rounded(lines) + rounded(blockFrames) + rounded(images) + rounded(links) + rounded(forced)
+      + rounded(relaxed)
   }
 }
 

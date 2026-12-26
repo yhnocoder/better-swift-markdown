@@ -84,7 +84,7 @@ final class ColumnRows {
     case explicitBreak(Break)
   }
 
-  private let flow: MarkdownFlow
+  private let flow: FlowReader
   private let column: ColumnSpace
   private let later: [ColumnSpace]
   private let limit: Int
@@ -103,7 +103,7 @@ final class ColumnRows {
   private(set) var tooLarge: OversizedItem?
 
   init(
-    _ flow: MarkdownFlow, from cursor: TextCursor, in column: ColumnSpace, later: [ColumnSpace] = [], limit: Int,
+    _ flow: FlowReader, from cursor: TextCursor, in column: ColumnSpace, later: [ColumnSpace] = [], limit: Int,
     elsewhere: Set<Int> = [], sides: [Int] = [], ownRowFigures: Set<Int> = [], keepsBlocksWhole: Bool = false,
     isForced: Bool = false
   ) {
@@ -141,6 +141,7 @@ final class ColumnRows {
   private func makeRow(at top: CGFloat) -> FlowRow? {
     while true {
       if let made = leafRows, made.at < made.rows.count { return nextRow(at: top) }
+      flow.reach(cursor.block)
       if cursor.block >= limit {
         if leaveSidesOnTheirOwnRows() { continue }
         end = (cursor, .limit)
@@ -148,7 +149,7 @@ final class ColumnRows {
       }
       let block = cursor.block
       if cursor.isAtBlockStart {
-        let rule = flow.rules[block].breakBefore
+        let rule = flow.rule(of: block).breakBefore
         if rule != .none, !rows.isEmpty {
           if leaveSidesOnTheirOwnRows() { continue }
           end = (cursor, .explicitBreak(rule))
@@ -389,7 +390,7 @@ final class ColumnRows {
   private func addRules(
     to row: inout FlowRow, _ facts: FlowBlock.LeafFacts, _ leaf: Leaf, in block: FlowBlock, isLastOfLeaf: Bool
   ) {
-    let rule = flow.rules[row.start.block]
+    let rule = flow.rule(of: row.start.block)
     let isLastOfBlock = row.next.isAtBlockStart
     if facts.isParagraph { row.facts.paragraph = row.start.block << 24 | row.start.leaf }
     if facts.role == .heading { row.facts.linesNeededAfter = flow.options.keep.linesAfterHeading }
@@ -420,7 +421,8 @@ extension MarkdownFlow {
     let column = ColumnSpace(
       x: 0, top: 0, width: size.width, height: .infinity, fullHeight: size.height, isLastInRegion: true)
     let made = ColumnRows(
-      self, from: TextCursor(block: block), in: column, limit: block + 1, ownRowFigures: [block], isForced: true)
+      FlowReader(self), from: TextCursor(block: block), in: column, limit: block + 1, ownRowFigures: [block],
+      isForced: true)
     var bottom = 0.0
     var fit = RowFit.natural
     while let row = made.row(at: made.rows.count, top: CGFloat(bottom)) {

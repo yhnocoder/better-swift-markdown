@@ -64,7 +64,7 @@ struct FillState {
 }
 
 struct RegionFilling {
-  let flow: MarkdownFlow
+  let flow: FlowReader
   let region: MarkdownRegion
   let following: MarkdownRegion
   let floats: FloatPolicy
@@ -176,26 +176,13 @@ struct RegionFilling {
     var below: CGFloat { bottom.last?.end ?? 0 }
   }
 
-  private func span(of block: Int) -> Span { flow.rules[block].span }
+  private func span(of block: Int) -> Span { flow.rule(of: block).span }
 
   private func candidates(_ state: FillState, spanning: Span, limit: Int) -> [Int] {
     if floats == .deferred, state.cursor != textEnd { return [] }
-    var out = state.pending.filter { span(of: $0) == spanning }
-    let first = state.cursor.block
-    for block in first..<max(first, min(limit, first + flow.greatestLead + 1)) {
-      let rule = flow.rules[block]
-      if block > first, rule.breakBefore == .region || (rule.breakBefore == .column && spanning == .column) { break }
-      let lead: Int
-      switch flow.placement(of: block) {
-      case .top(let most), .bottom(let most): lead = most
-      case .inline, .wrap: continue
-      }
-      let isPassed = block == first && !state.cursor.isAtBlockStart
-      if !isPassed, block - first <= lead, rule.span == spanning, !state.placedAhead.contains(block) {
-        out.append(block)
-      }
-    }
-    return out
+    flow.reach(state.cursor.block)
+    return state.pending.filter { span(of: $0) == spanning }
+      + flow.floats(ahead: state.cursor, spanning: spanning, before: limit).filter { !state.placedAhead.contains($0) }
   }
 
   private func figures(
@@ -254,10 +241,10 @@ struct RegionFilling {
     for placed in figures.top + figures.bottom {
       let block = placed.block
       if case .tooLarge(let size) = placed.figure.fit {
-        state.addForced(OversizedItem(source: flow.document.blocks[block].range, neededSize: size))
+        state.addForced(OversizedItem(source: flow.source(of: block), neededSize: size))
       } else if placed.isForced {
         let size = CGSize(width: placed.figure.size.width, height: placed.end)
-        state.addForced(OversizedItem(source: flow.document.blocks[block].range, neededSize: size))
+        state.addForced(OversizedItem(source: flow.source(of: block), neededSize: size))
       }
       if state.pending.contains(block) {
         state.pending.removeAll { $0 == block }
@@ -315,7 +302,7 @@ struct RegionFilling {
     columns: for (i, whole) in spaces.enumerated() {
       let state = out.state
       let isTextDone = state.cursor.block >= limit
-      let rule = isTextDone ? .none : flow.rules[state.cursor.block].breakBefore
+      let rule = isTextDone ? .none : flow.rule(of: state.cursor.block).breakBefore
       if rule == .region, state.cursor.isAtBlockStart, state.lastTextBlock != nil {
         out.end = .explicitBreak
         break
@@ -431,6 +418,7 @@ struct RegionFilling {
   }
 
   func fill(from start: MarkdownPosition, minimumStartLines: Int) -> MarkdownFragment {
+    flow.reach(start.text.block)
     var state = FillState(start)
     var used: CGFloat = 0
     var reason: EndReason?
@@ -454,7 +442,7 @@ struct RegionFilling {
       }
       let isTextDone = state.cursor == textEnd
       if isTextDone, !hasPendingInColumns(state) { break }
-      if !isTextDone, state.cursor.isAtBlockStart, flow.rules[state.cursor.block].breakBefore == .region,
+      if !isTextDone, state.cursor.isAtBlockStart, flow.rule(of: state.cursor.block).breakBefore == .region,
         state.lastTextBlock != nil
       {
         reason = .explicitBreak
@@ -464,7 +452,7 @@ struct RegionFilling {
       let top = used + (last.map { flow.gap(after: $0, before: state.cursor.block) } ?? 0)
       let bottom = page.lowestTop(height: wideFigures?.below ?? 0)
       isJustBelowFigures = false
-      if !isTextDone, isSpanning(state.cursor.block) {
+      if !isTextDone, flow.isSpanning(state.cursor.block) {
         let before = (state, used)
         reason = addSpanning(to: &state, used: &used, top: top, bottom: bottom)
         let added = textStacks(state, addedTo: before.0)
@@ -482,7 +470,7 @@ struct RegionFilling {
         }
         continue
       }
-      let limit = (state.cursor.block..<flow.count).first { isSpanning($0) } ?? flow.count
+      let limit = flow.nextSpanning(from: state.cursor.block)
       let columns = { (limit: Int) -> Segment in
         let segment = fillColumns(from: state, top: top, height: bottom - top, limit: limit)
         return isBalanced(segment.end, isOver: limit == flow.count)
@@ -550,17 +538,8 @@ struct RegionFilling {
     ]
   }
 
-  private func isSpanning(_ block: Int) -> Bool {
-    guard span(of: block) == .all else { return false }
-    return flow.placement(of: block) == .inline
-  }
-
   private func isSpanningHeading(_ cursor: TextCursor) -> Bool {
-    cursor.block < flow.count && isSpanning(cursor.block) && isHeading(cursor.block)
-  }
-
-  private func isHeading(_ block: Int) -> Bool {
-    if case .heading = flow.document.blocks[block].kind { true } else { false }
+    cursor.block < flow.count && flow.isSpanning(cursor.block) && flow.isHeading(cursor.block)
   }
 
   private func textStacks(_ state: FillState, addedTo before: FillState) -> [PlacedStack] {
@@ -569,10 +548,9 @@ struct RegionFilling {
 
   private func isBroken(_ run: KeptRun, at cursor: TextCursor) -> Bool {
     guard cursor.isAtBlockStart else { return run.isBroken(beforeHeading: false) }
-    guard let next = (cursor.block..<flow.count).first(where: { flow.placement(of: $0) == .inline }),
-      flow.rules[next].breakBefore == .none
-    else { return false }
-    return run.isBroken(beforeHeading: isHeading(next))
+    let next = flow.nextInText(from: cursor.block)
+    guard next < flow.count, flow.rule(of: next).breakBefore == .none else { return false }
+    return run.isBroken(beforeHeading: flow.isHeading(next))
   }
 
   private func isBroken(_ run: KeptRun, by added: [PlacedStack], endingAt end: TextCursor) -> Bool {
@@ -616,18 +594,21 @@ struct RegionFilling {
   private func finished(
     _ state: FillState, from start: MarkdownPosition, used: CGFloat, reason: EndReason?, minimumStartLines: Int
   ) -> MarkdownFragment {
+    flow.reach(state.cursor.block)
     let isOver = state.cursor == textEnd && state.pending.isEmpty
     if start == .start, !isOver, state.linesInFirstColumn < minimumStartLines {
-      return MarkdownFragment(flow, region, from: start, FillState(start), usedHeight: 0, endReason: .tooFewStartLines)
+      return MarkdownFragment(
+        flow.flow, region, from: start, FillState(start), usedHeight: 0, endReason: .tooFewStartLines)
     }
     let waiting = state.pending.filter { !canEverFit($0) }.map { block in
-      OversizedItem(source: flow.document.blocks[block].range, neededSize: neededSize(block))
+      OversizedItem(source: flow.source(of: block), neededSize: neededSize(block))
     }
     var endReason = reason ?? (isOver ? .finished : .regionFull)
     if state.stacks.isEmpty, state.cursor == textEnd, let first = waiting.first, waiting.count == state.pending.count {
       endReason = .oversized(first)
     }
-    return MarkdownFragment(flow, region, from: start, state, usedHeight: used, endReason: endReason, waiting: waiting)
+    return MarkdownFragment(
+      flow.flow, region, from: start, state, usedHeight: used, endReason: endReason, waiting: waiting)
   }
 
   private func neededSize(_ block: Int) -> CGSize {
